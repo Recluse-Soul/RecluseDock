@@ -1,4 +1,4 @@
-# GlassBoard-Source v0.9.22.5
+# RecluseDock v0.9.22.5
 
 一个运行在 Windows 10/11 上的免费桌面启动台——毛玻璃 Dock 栏、应用面板、控制中心、桌面组件、灵动岛、壁纸引擎，一次装齐。
 
@@ -22,23 +22,23 @@
 
 ## 构建
 
-> **无需编译也能用**：仓库根目录就是编译好的便携版。拉取仓库后直接双击根目录的 `GlassBoard.exe` 即可运行，无需下载发布包，也无需安装 .NET SDK。
+> **无需编译也能用**：仓库根目录就是编译好的便携版。拉取仓库后直接双击根目录的 `RecluseDock.exe` 即可运行，无需下载发布包，也无需安装 .NET SDK。
 
 如需从源码构建（面向开发者）：
 
 - 目标框架：.NET Framework 4.8（SDK 风格 csproj，WPF + WinForms，LangVersion 14）
 - 依赖：`src\lib\Interop.UIAutomationClient.dll`（已随仓库提供）
 - 视频动态壁纸依赖：`Microsoft.Web.WebView2` NuGet 包（构建自动还原），发布目录需含 `WebView2Loader.dll`（x64，已随仓库提供于 `lib\`）及 `Microsoft.Web.WebView2.*.dll`；运行端需要系统已安装 WebView2 运行时（Win10/11 通常自带）
-- 嵌入资源：`GlassBoard.MediaBridge.ps1`、`GlassBoard.NativeMediaBridge.ps1`、`GlassBoard\ControlCenter.ps1` 及 `GlassBoard\Assets\` 下图片资源
+- 嵌入资源：`RecluseDock.MediaBridge.ps1`、`RecluseDock.NativeMediaBridge.ps1`、`RecluseDock\ControlCenter.ps1` 及 `RecluseDock\Assets\` 下图片资源
 - 发布目录需包含：`lib\NPSMLib.dll`（音乐兼容通道：进度条/拖动/封面补充，缺失时仅系统媒体会话可用）、`data\AppGroups.tsv`（应用自动分组规则）——两者均已随仓库提供，发布时一并复制到程序根目录
 
 ```powershell
-dotnet build src\GlassBoard.csproj -c Release
+dotnet build src\RecluseDock.csproj -c Release
 ```
 
 ## 发布说明
 
-本仓库源码对应 v0.9.22.5（程序集版本 0.9.22.5）。仓库根目录直接存放编译好的便携版（拉取即用，双击 `GlassBoard.exe` 运行）；GitHub Release 页面同时提供便携压缩包。源码位于 `src\` 目录，仅供开发者参考与修改。
+本仓库源码对应 v0.9.22.5（程序集版本 0.9.22.5）。仓库根目录直接存放编译好的便携版（拉取即用，双击 `RecluseDock.exe` 运行）；GitHub Release 页面同时提供便携压缩包。源码位于 `src\` 目录，仅供开发者参考与修改。
 
 
 
@@ -126,7 +126,7 @@ dotnet build src\GlassBoard.csproj -c Release
 ### v0.9.21.11 更新内容
 
 - 修复：动态壁纸在部分设备上不盖满全屏、显示在左上方——窗口尺寸改用虚拟屏物理像素（125%/150% DPI 缩放不再错位）
-- 新增：设置页「卸载 GlassBoard」——自动检索程序位置/数据位置/开机启动项，可选删除配置数据与程序目录
+- 新增：设置页「卸载 RecluseDock」——自动检索程序位置/数据位置/开机启动项，可选删除配置数据与程序目录
 - 优化：Dock 与大面板入口自动记住应用真实位置——桌面快捷方式被移动/删除后入口仍可正常启动
 - 新增：入口失效（源文件与目标都不存在）时点击会询问是否移除该入口
 - 修复：一键隐藏桌面图标后短暂卡顿甚至无响应——设置变更广播移到后台线程
@@ -171,7 +171,7 @@ dotnet build src\GlassBoard.csproj -c Release
 - 悬停放大倍数上限由 1.6 提升至 2.0，固定显示数量上限由 20 提升至 30
 - 修复：强制结束进程时图标缓存可能留下半截 PNG 导致图标显示为方块（改为临时文件 + 原子替换写入，损坏文件自动删除重建）
 
-- 修复：安装路径含中文（如 `D:\软件\...`）时，在线更新完成后无法自动重启，报「Windows 找不到文件 D:\??\GlassBoard-Source\GlassBoard.exe」且更新未落盘（根因：重启脚本按 ASCII 编码写出，非 ASCII 路径被替换成 `??`；改为路径经环境变量以 Unicode 传入，脚本本体保持纯 ASCII）
+- 修复：安装路径含中文（如 `D:\软件\...`）时，在线更新完成后无法自动重启，报「Windows 找不到文件 D:\??\RecluseDock\RecluseDock.exe」且更新未落盘（根因：重启脚本按 ASCII 编码写出，非 ASCII 路径被替换成 `??`；改为路径经环境变量以 Unicode 传入，脚本本体保持纯 ASCII）
 - 注意：仍在使用 0.9.21.3/0.9.21.4 且安装路径含中文的用户，本次在线更新同样会在重启阶段失败——请手动下载本包覆盖一次，之后所有在线更新恢复正常
 
 ### v0.9.21.4 更新内容
@@ -205,3 +205,5 @@ dotnet build src\GlassBoard.csproj -c Release
 ## 许可
 
 详见 `THIRD_PARTY_NOTICES.md` 与 `licenses\` 目录。
+#   R e c l u s e D o c k  
+ 
