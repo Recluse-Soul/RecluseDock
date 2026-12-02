@@ -1,6 +1,6 @@
 # Third-party component
 
-Upstream base project: GlassBoard is a heavily modified fork of an
+Upstream base project: RecluseDock is a heavily modified fork of an
 open-source desktop launcher.
 
 NPSMLib by ADeltaX, MIT License, copyright 2021 ADeltaX.
@@ -31,7 +31,7 @@ https://github.com/ModernFlyouts-Community/ModernFlyouts
 Bundled COM music adapter: Widdit/now-playing-service (MIT), commit
 2336c5fc6c57300bc7cf5fa85c7f273042bb86b1. Upstream NeteaseMusicHelper source
 is now directly compiled with documented local patches. Its upstream
-Interop.UIAutomationClient.dll is bundled beside GlassBoard.exe.
+Interop.UIAutomationClient.dll is bundled beside RecluseDock.exe.
 See vendor/now-playing-service/REFERENCE.md and LICENSE.
 
 Weather backup in v0.9.9: https://wttr.in/ (https://github.com/chubin/wttr.in). Requested only when the Open-Meteo lookup/forecast fails. Requests contain the entered city or resolved coordinates; no account integration. Actual returned provider is displayed. No wttr.in source code is bundled.

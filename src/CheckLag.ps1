@@ -3,23 +3,23 @@ $lines = New-Object System.Collections.Generic.List[string]
 $flags = New-Object System.Collections.Generic.List[string]
 function Say([string]$text) { $lines.Add($text); Write-Host $text }
 
-$gbFolder = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'GlassBoard'
+$gbFolder = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'RecluseDock'
 $sessionLog = Join-Path $gbFolder 'session.log'
 $layoutFile = Join-Path $gbFolder 'layout.json'
 $iconCache = Join-Path $gbFolder 'icons'
 
 Say '=============================================================='
-Say ' GlassBoard 卡顿排查报告  ' + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
+Say ' RecluseDock 卡顿排查报告  ' + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss')
 Say ' 本脚本只读取信息，不修改任何配置与文件。'
 Say '=============================================================='
 
-# ---------- 1. GlassBoard 运行状态 ----------
+# ---------- 1. RecluseDock 运行状态 ----------
 Say ''
-Say '---------- 1. GlassBoard 运行状态 ----------'
-$gb = @(Get-CimInstance Win32_Process | Where-Object { $_.Name -ieq 'GlassBoard.exe' })
+Say '---------- 1. RecluseDock 运行状态 ----------'
+$gb = @(Get-CimInstance Win32_Process | Where-Object { $_.Name -ieq 'RecluseDock.exe' })
 if ($gb.Count -eq 0) {
-    Say '  GlassBoard 未运行（只能分析日志与环境）。'
-    $flags.Add('GlassBoard 未运行')
+    Say '  RecluseDock 未运行（只能分析日志与环境）。'
+    $flags.Add('RecluseDock 未运行')
 }
 $mainIds = @()
 foreach ($p in $gb) {
@@ -185,7 +185,7 @@ $av = @(Get-Process | Where-Object { ($_.Name -match $avPattern) -or ($_.Descrip
 $defender = @(Get-Process | Where-Object { $_.Name -ieq 'MsMpEng' })
 if ($av.Count -gt 0) {
     Say ('  第三方安全软件: ' + (($av | ForEach-Object { $_.Name }) -join ', '))
-    $flags.Add('检测到第三方安全软件：实时扫描会拦截 GlassBoard 高频写盘（layout.json/session.log/图标缓存），建议加白名单')
+    $flags.Add('检测到第三方安全软件：实时扫描会拦截 RecluseDock 高频写盘（layout.json/session.log/图标缓存），建议加白名单')
 } else {
     Say '  第三方安全软件: 未发现'
 }
@@ -204,10 +204,10 @@ if ($flags.Count -eq 0) {
     Say ''
     Say '  通用建议（按效果排序）：'
     Say '  1. 外观设置里：材质风格=纯净实色、模糊=0、关闭动效。'
-    Say '  2. 把 GlassBoard 目录与 %LocalAppData%\GlassBoard 加入杀软白名单。'
+    Say '  2. 把 RecluseDock 目录与 %LocalAppData%\RecluseDock 加入杀软白名单。'
     Say '  3. 更新显卡驱动；电源计划切高性能。'
     Say '  4. 若图标缓存冷启动慢，正常使用几次后会自动建立缓存，之后会明显变快。'
 }
 
-$dest = Join-Path ([Environment]::GetFolderPath('Desktop')) ('GlassBoard_LagCheck_' + (Get-Date -Format 'yyyyMMdd_HHmmss') + '.txt')
+$dest = Join-Path ([Environment]::GetFolderPath('Desktop')) ('RecluseDock_LagCheck_' + (Get-Date -Format 'yyyyMMdd_HHmmss') + '.txt')
 try { $lines | Set-Content -LiteralPath $dest -Encoding UTF8; Say ''; Say ('报告已保存: ' + $dest) } catch { Say '报告保存失败（桌面不可写）' }

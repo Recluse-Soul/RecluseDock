@@ -1,4 +1,4 @@
-﻿# pack-release.ps1 — GlassBoard 发布包打包脚本
+﻿# pack-release.ps1 — RecluseDock 发布包打包脚本
 #
 # 用法:
 #   powershell -ExecutionPolicy Bypass -File pack-release.ps1            # 构建 Release 并打包
@@ -6,11 +6,11 @@
 #   powershell -ExecutionPolicy Bypass -File pack-release.ps1 -Version 0.9.21.4   # 覆盖版本号
 #
 # 产物:
-#   publish\GlassBoard_v<版本>_User.zip   （同名旧包自动备份到 publish\.bak\）
-#   publish\GlassBoard_<日期>_Release.zip （带日期的副本）
+#   publish\RecluseDock_v<版本>_User.zip   （同名旧包自动备份到 publish\.bak\）
+#   publish\RecluseDock_<日期>_Release.zip （带日期的副本）
 #
 # 打包内容（与在线更新器 robocopy 增量模型对齐，只增不删）:
-#   GlassBoard.exe / .exe.config / .pdb
+#   RecluseDock.exe / .exe.config / .pdb
 #   Interop.UIAutomationClient.dll、Microsoft.Win32.Registry.dll、
 #   System.Security.AccessControl.dll、System.Security.Principal.Windows.dll
 #   NAudio.dll + NAudio.*.dll（Core/Asio/Midi/WinForms/WinMM/Wasapi）
@@ -56,14 +56,14 @@ if ([string]::IsNullOrWhiteSpace($Version)) {
 Write-Host "[PACK] 版本: $Version"
 
 # ---------- 2. 构建 ----------
-$proj = Join-Path $repo "src\GlassBoard.csproj"
+$proj = Join-Path $repo "src\RecluseDock.csproj"
 $out  = Join-Path $repo "src\bin\Release\net48"
 if (-not $SkipBuild) {
     Write-Host "[PACK] dotnet build -c Release ..."
     dotnet build $proj -c Release -v q --nologo
     if ($LASTEXITCODE -ne 0) { Fail "构建失败 (exit $LASTEXITCODE)" }
 }
-if (-not (Test-Path (Join-Path $out "GlassBoard.exe"))) { Fail "构建输出缺失: $out\GlassBoard.exe" }
+if (-not (Test-Path (Join-Path $out "RecluseDock.exe"))) { Fail "构建输出缺失: $out\RecluseDock.exe" }
 
 # ---------- 3. 组装 staging ----------
 $stage = Join-Path $repo "_release-check\staging-latest"
@@ -71,7 +71,7 @@ if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
 New-Item -ItemType Directory -Path $stage | Out-Null
 
 $required = @(
-    "GlassBoard.exe", "GlassBoard.exe.config", "GlassBoard.pdb",
+    "RecluseDock.exe", "RecluseDock.exe.config", "RecluseDock.pdb",
     "Interop.UIAutomationClient.dll", "Microsoft.Win32.Registry.dll",
     "System.Security.AccessControl.dll", "System.Security.Principal.Windows.dll",
     "NAudio.dll", "NAudio.Core.dll", "NAudio.Asio.dll", "NAudio.Midi.dll",
@@ -111,25 +111,25 @@ foreach ($f in @("说明.txt", "README.md", "THIRD_PARTY_NOTICES.md")) {
 
 # ---------- 4. 打包 ----------
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-$zip = Join-Path $repo "publish\GlassBoard_v${Version}_User.zip"
+$zip = Join-Path $repo "publish\RecluseDock_v${Version}_User.zip"
 New-Item -ItemType Directory -Path (Split-Path $zip) -Force | Out-Null
 if (Test-Path $zip) {
     $bakDir = Join-Path (Split-Path $zip) ".bak"
     New-Item -ItemType Directory -Path $bakDir -Force | Out-Null
-    $bak = Join-Path $bakDir ("GlassBoard_v{0}_User.zip.bak-{1}" -f $Version, (Get-Date -Format "yyyyMMdd-HHmmss"))
+    $bak = Join-Path $bakDir ("RecluseDock_v{0}_User.zip.bak-{1}" -f $Version, (Get-Date -Format "yyyyMMdd-HHmmss"))
     Move-Item $zip $bak
     Write-Host "[PACK] 旧包已备份: $bak"
 }
 [System.IO.Compression.ZipFile]::CreateFromDirectory($stage, $zip, [System.IO.Compression.CompressionLevel]::Optimal, $false)
 
-$zip2 = Join-Path $repo ("publish\GlassBoard_{0}_Release.zip" -f (Get-Date -Format "yyyy-MM-dd"))
+$zip2 = Join-Path $repo ("publish\RecluseDock_{0}_Release.zip" -f (Get-Date -Format "yyyy-MM-dd"))
 Copy-Item $zip $zip2 -Force
 
 # ---------- 5. 校验 ----------
 Write-Host ""
 $z = [System.IO.Compression.ZipFile]::OpenRead($zip)
 $entries = $z.Entries | ForEach-Object { $_.FullName -replace '\\', '/' }
-$check = @("GlassBoard.exe", "GlassBoard.exe.config", "lib/NPSMLib.dll", "data/AppGroups.tsv", "DefaultConfig.json", "licenses/NPSMLib_LICENSE.txt", "说明.txt", "wallpapers/wallpapers.json", "Microsoft.Web.WebView2.Core.dll", "WebView2Loader.dll", "BatteryHub/BatteryHub.exe", "BatteryHub/LICENSE.txt")
+$check = @("RecluseDock.exe", "RecluseDock.exe.config", "lib/NPSMLib.dll", "data/AppGroups.tsv", "DefaultConfig.json", "licenses/NPSMLib_LICENSE.txt", "说明.txt", "wallpapers/wallpapers.json", "Microsoft.Web.WebView2.Core.dll", "WebView2Loader.dll", "BatteryHub/BatteryHub.exe", "BatteryHub/LICENSE.txt")
 $missing = @($check | Where-Object { $entries -notcontains $_ })
 $z.Dispose()
 if ($missing.Count -gt 0) {

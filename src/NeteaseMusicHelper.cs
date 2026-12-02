@@ -2,7 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Threading;
-using GlassBoard;
+using RecluseDock;
 using Interop.UIAutomationClient;
 
 public static class NeteaseMusicHelper

@@ -1,5 +1,5 @@
 ﻿# Isolated native supplement. No network, player files or account access.
-$bridgeRoot=[Environment]::GetEnvironmentVariable('GLASSBOARD_HOME')
+$bridgeRoot=[Environment]::GetEnvironmentVariable('RECLUSEDOCK_HOME')
 if(-not $bridgeRoot){$bridgeRoot=Split-Path $PSScriptRoot -Parent}
 $ErrorActionPreference='Stop'
 $pipeInput=New-Object IO.StreamReader([Console]::OpenStandardInput(),(New-Object Text.UTF8Encoding($false,$true)))

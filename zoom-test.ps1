@@ -1,8 +1,8 @@
 ﻿#Requires -Version 5.1
 <#
-  GlassBoard Dock 悬停放大检测脚本
+  RecluseDock Dock 悬停放大检测脚本
   ================================
-  原理：先让 Dock 开启逐帧诊断（%LOCALAPPDATA%\GlassBoard\zoom-diag.on），
+  原理：先让 Dock 开启逐帧诊断（%LOCALAPPDATA%\RecluseDock\zoom-diag.on），
   帧循环会把每帧状态（帧时刻/帧间隔/鼠标X/各图标放大倍数@屏幕中心X）写入
   zoom-diag.csv。本脚本随后用 SetCursorPos 驱动鼠标做固定编排：
     慢扫 → 悬停 → 快速甩到另一头 → 甩回 → 慢扫回，
@@ -42,8 +42,8 @@ public static class ZoomTestNative
 "@
 Add-Type -AssemblyName System.Drawing
 
-$flag = Join-Path $env:LOCALAPPDATA "GlassBoard\zoom-diag.on"
-$csv  = Join-Path $env:LOCALAPPDATA "GlassBoard\zoom-diag.csv"
+$flag = Join-Path $env:LOCALAPPDATA "RecluseDock\zoom-diag.on"
+$csv  = Join-Path $env:LOCALAPPDATA "RecluseDock\zoom-diag.csv"
 
 # ---------- 1) 找 Dock 窗口 ----------
 $script:dockRect = $null
@@ -52,7 +52,7 @@ $cb = [ZoomTestNative+EnumProc]{
   param($h, $lp)
   $sb = New-Object System.Text.StringBuilder 256
   [void][ZoomTestNative]::GetWindowText($h, $sb, 256)
-  if ($sb.ToString() -eq "GlassBoard Dock" -and [ZoomTestNative]::IsWindowVisible($h)) {
+  if ($sb.ToString() -eq "RecluseDock Dock" -and [ZoomTestNative]::IsWindowVisible($h)) {
     $r = New-Object ZoomTestNative+RECT
     [void][ZoomTestNative]::GetWindowRect($h, [ref]$r)
     $script:dockRect = @{ Left = $r.Left; Top = $r.Top; Right = $r.Right; Bottom = $r.Bottom }
@@ -62,7 +62,7 @@ $cb = [ZoomTestNative+EnumProc]{
 }
 [void][ZoomTestNative]::EnumWindows($cb, [IntPtr]::Zero)
 if (-not $script:dockRect) {
-  Write-Host "FAIL: 未找到可见的 GlassBoard Dock 窗口（标题须为 'GlassBoard Dock'）"
+  Write-Host "FAIL: 未找到可见的 RecluseDock Dock 窗口（标题须为 'RecluseDock Dock'）"
   exit 1
 }
 $r = $script:dockRect

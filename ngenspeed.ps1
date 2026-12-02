@@ -1,13 +1,13 @@
-# GlassBoard startup speed optimizer
-# Precompiles GlassBoard.exe (and its bundled DLLs) with NGEN so the next cold
+# RecluseDock startup speed optimizer
+# Precompiles RecluseDock.exe (and its bundled DLLs) with NGEN so the next cold
 # start skips JIT compilation. Run ONCE as administrator:
 #   right-click -> Run with PowerShell  (or)  powershell -File ngenspeed.ps1
-# Re-run after replacing GlassBoard.exe with a new build.
+# Re-run after replacing RecluseDock.exe with a new build.
 $ErrorActionPreference = 'Continue'
 
-$exe = Join-Path $PSScriptRoot 'GlassBoard.exe'
+$exe = Join-Path $PSScriptRoot 'RecluseDock.exe'
 if (-not (Test-Path -LiteralPath $exe)) {
-    Write-Host '[ERROR] GlassBoard.exe not found next to this script.' -ForegroundColor Red
+    Write-Host '[ERROR] RecluseDock.exe not found next to this script.' -ForegroundColor Red
     Read-Host 'Press Enter to exit'
     exit 1
 }
@@ -23,7 +23,7 @@ if (-not $isAdmin) {
 $ngen = Join-Path ([Runtime.InteropServices.RuntimeEnvironment]::GetRuntimeDirectory()) 'ngen.exe'
 Write-Host "NGEN: $ngen"
 
-Write-Host 'Precompiling GlassBoard.exe ...'
+Write-Host 'Precompiling RecluseDock.exe ...'
 & $ngen install $exe
 
 Write-Host 'Precompiling bundled DLLs ...'

@@ -26,8 +26,8 @@ SHA256SUMS.txt
 *.bat
 
 # 根目录即便携版：编译好的主程序随仓库分发（拉取即用，无需安装 SDK）
-!GlassBoard.exe
-!GlassBoard.exe.config
+!RecluseDock.exe
+!RecluseDock.exe.config
 !Interop.UIAutomationClient.dll
 # Video wallpaper runtime (WebView2), shipped with portable build
 !WebView2Loader.dll
@@ -35,8 +35,8 @@ SHA256SUMS.txt
 !Microsoft.Web.WebView2.WinForms.dll
 !Microsoft.Web.WebView2.Wpf.dll
 # ���ر���/����Ŀ¼�������ֿ⣩
-GlassBoard.exe.pre-*
-GlassBoard.exe.config.pre-*
+RecluseDock.exe.pre-*
+RecluseDock.exe.config.pre-*
 wallpapers/
 _scratch/
 _review/
