@@ -2353,7 +2353,7 @@ public class Controller
 			settingsTabs = tabs;
 			Func<string, StackPanel> func = (string heading) =>
 			{
-				Border border = Polish.Section(heading, (heading == "支持创作者") ? "感谢每一份支持，让创作持续生长。" : "调整会即时预览；关闭窗口保留外观与组件设置。", light: false);
+				Border border = Polish.Section(heading, "调整会即时预览；关闭窗口保留外观与组件设置。", light: false);
 				StackPanel stackPanel10 = (StackPanel)border.Child;
 				TextElement.SetForeground(stackPanel10, System.Windows.Media.Brushes.White);
 				StackPanel stackPanel11 = new StackPanel
@@ -2379,73 +2379,8 @@ public class Controller
 			StackPanel stackPanel4 = func("快捷键与开关");
 			StackPanel stackPanel5 = func("桌面组件");
 			StackPanel stackPanel6 = func("通用");
-			StackPanel creatorPage = func("支持创作者");
-			StackPanel feedbackPage = func("在线反馈");
-			feedbackPage.Children.Add(new TextBlock
-			{
-				Text = "有想法、想改样式，或发现了 Bug？\n打开在线反馈页直接提交，支持截图（≤2MB），我会通过邮件收到每一条反馈。\n\n小提示：提交问题前，可以先用其他 AI 帮你排查确认，让描述更准确、修复更快。",
-				TextWrapping = TextWrapping.Wrap,
-				Foreground = System.Windows.Media.Brushes.LightGray,
-				FontSize = 14.0,
-				LineHeight = 24.0,
-				Margin = new Thickness(0.0, 0.0, 0.0, 14.0)
-			});
-			WrapPanel feedbackButtons = new WrapPanel();
-			System.Windows.Controls.Button feedbackOpen = new System.Windows.Controls.Button
-			{
-				Content = "打开在线反馈页",
-				Padding = new Thickness(24.0, 10.0, 24.0, 10.0),
-				Cursor = System.Windows.Input.Cursors.Hand
-			};
-			feedbackOpen.Click += (object s, RoutedEventArgs e) =>
-			{
-				try
-				{
-					Process.Start("https://usbi.cn/feedback");
-				}
-				catch
-				{
-				}
-			};
-			System.Windows.Controls.Button feedbackCopy = new System.Windows.Controls.Button
-			{
-				Content = "复制链接",
-				Padding = new Thickness(20.0, 10.0, 20.0, 10.0),
-				Margin = new Thickness(10.0, 0.0, 0.0, 0.0),
-				Cursor = System.Windows.Input.Cursors.Hand
-			};
-			feedbackCopy.Click += (object s, RoutedEventArgs e) =>
-			{
-				try
-				{
-					System.Windows.Clipboard.SetText("https://usbi.cn/feedback");
-					feedbackCopy.Content = "已复制";
-				}
-				catch
-				{
-				}
-			};
-			feedbackButtons.Children.Add(feedbackOpen);
-			feedbackButtons.Children.Add(feedbackCopy);
-			feedbackPage.Children.Add(feedbackButtons);
-			bool creatorLoaded = false;
-			Action loadCreator = () =>
-			{
-				if (!creatorLoaded)
-				{
-					BuildCreatorSupport(creatorPage, w);
-					creatorLoaded = true;
-				}
-			};
 			UpdateNotice.Build(tabs);
 			UsageGuide.Build(tabs);
-			tabs.SelectionChanged += (object ss, SelectionChangedEventArgs ee) =>
-			{
-				if (tabs.SelectedIndex == 8)
-				{
-					loadCreator();
-				}
-			};
 			DockOptions draft = Prefs.Dock.Copy();
 			// g 声明在 live()/liveGlobal 之前：两个闭包都要引用统一值
 			GlobalStyleOptions g = Prefs.GlobalStyle;
@@ -2616,13 +2551,8 @@ public class Controller
 				}
 			}
 			// 侧边栏最终顺序：更新(0) / 灵动岛(1) / 壁纸(2) / 面板与主题(3) / Dock DIY(4) / 快捷键与开关(5) /
-			// 桌面组件(6) / 通用(7) / 支持创作者(8) / 在线反馈(9) / 使用指南(10)。
-			// 初始选中与懒加载检查都以插入完成后的最终索引为准（支持创作者 = 8）。
+			// 桌面组件(6) / 通用(7) / 使用指南(8)。
 			tabs.SelectedIndex = Math.Max(0, Math.Min(8, selectedPage));
-			if (tabs.SelectedIndex == 8)
-			{
-				loadCreator();
-			}
 			Action liveGlobal = delegate
 			{
 				live();
@@ -5533,116 +5463,6 @@ public class Controller
 		{
 			Board.ModalBusy = modalBusy;
 		}
-	}
-
-	private static BitmapSource CreatorImage(string key)
-	{
-		try
-		{
-			using (Stream stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("RecluseDock.Assets." + key + ".jpg"))
-			{
-				if (stream == null)
-				{
-					return null;
-				}
-				BitmapImage bitmapImage = new BitmapImage();
-				bitmapImage.BeginInit();
-				bitmapImage.CacheOption = BitmapCacheOption.OnLoad;
-				bitmapImage.StreamSource = stream;
-				bitmapImage.EndInit();
-				bitmapImage.Freeze();
-				return bitmapImage;
-			}
-		}
-		catch
-		{
-			return null;
-		}
-	}
-
-	private void ShowCreatorImage(Window owner, string key, string title)
-	{
-		BitmapSource src = CreatorImage(key);
-		if (src == null)
-		{
-			return;
-		}
-		Window window = FeatureUi.Dialog(title, owner, 680.0, 850.0);
-		window.ResizeMode = ResizeMode.CanResize;
-		DockPanel dockPanel = new DockPanel
-		{
-			Margin = new Thickness(18.0)
-		};
-		dockPanel.Children.Add(new System.Windows.Controls.Image
-		{
-			Source = src,
-			Stretch = Stretch.Uniform
-		});
-		window.Content = dockPanel;
-		window.ShowDialog();
-	}
-
-	public void BuildCreatorSupport(StackPanel panel, Window owner)
-	{
-		panel.Children.Add(new TextBlock
-		{
-			Text = "谢谢你的支持与陪伴，也谢谢每一次认真反馈。你的鼓励，会帮助我继续打磨 RecluseDock，让桌面更舒服、更好用。",
-			TextWrapping = TextWrapping.Wrap,
-			Foreground = System.Windows.Media.Brushes.LightGray,
-			FontSize = 14.0,
-			LineHeight = 24.0,
-			Margin = new Thickness(0.0, 0.0, 0.0, 14.0)
-		});
-		WrapPanel wrapPanel = new WrapPanel();
-		panel.Children.Add(wrapPanel);
-		AddCreatorQr(wrapPanel, owner, "wechat", "微信收款");
-		AddCreatorQr(wrapPanel, owner, "alipay", "支付宝收款");
-	}
-
-	private void AddCreatorQr(WrapPanel panel, Window owner, string key, string title)
-	{
-		BitmapSource src = CreatorImage(key);
-		if (src == null)
-		{
-			return;
-		}
-		StackPanel stackPanel = new StackPanel
-		{
-			Margin = new Thickness(0.0, 0.0, 16.0, 0.0),
-			Cursor = System.Windows.Input.Cursors.Hand,
-			ToolTip = "点击查看大图"
-		};
-		System.Windows.Controls.Image qr = new System.Windows.Controls.Image
-		{
-			Source = src,
-			Width = 190.0,
-			Height = 190.0,
-			Stretch = Stretch.Uniform
-		};
-		RenderOptions.SetBitmapScalingMode(qr, BitmapScalingMode.HighQuality);
-		Border card = new Border
-		{
-			Background = System.Windows.Media.Brushes.White,
-			CornerRadius = new CornerRadius(10.0),
-			Padding = new Thickness(10.0),
-			HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
-			Child = qr
-		};
-		stackPanel.Children.Add(card);
-		stackPanel.Children.Add(new TextBlock
-		{
-			Text = title,
-			FontSize = 13.0,
-			Foreground = System.Windows.Media.Brushes.White,
-			HorizontalAlignment = System.Windows.HorizontalAlignment.Center,
-			Margin = new Thickness(0.0, 8.0, 0.0, 0.0)
-		});
-		stackPanel.MouseLeftButtonUp += (object s, MouseButtonEventArgs e) =>
-		{
-			e.Handled = true;
-			ShowCreatorImage(owner, key, title);
-		};
-		panel.Children.Add(stackPanel);
 	}
 
 	public void RefreshWidgets()

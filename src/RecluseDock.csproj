@@ -33,8 +33,6 @@
     <EmbeddedResource Include="RecluseDock\Assets\settings.svg" LogicalName="RecluseDock.Assets.settings.svg" />
     <EmbeddedResource Include="RecluseDock\Assets\running.png" LogicalName="RecluseDock.Assets.running.png" />
     <EmbeddedResource Include="RecluseDock\Assets\folder.png" LogicalName="RecluseDock.Assets.folder.png" />
-    <EmbeddedResource Include="RecluseDock\Assets\wechat.jpg" LogicalName="RecluseDock.Assets.wechat.jpg" />
-    <EmbeddedResource Include="RecluseDock\Assets\alipay.jpg" LogicalName="RecluseDock.Assets.alipay.jpg" />
   </ItemGroup>
   <ItemGroup>
     <!-- 原生媒体兼容桥依赖：随输出目录一起发布，否则 NativeMediaBridge 无法加载 -->

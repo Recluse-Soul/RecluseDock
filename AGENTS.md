@@ -5,7 +5,7 @@
 Windows 桌面启动台：毛玻璃 Dock 栏、应用启动台、控制中心、桌面组件（时钟/天气/音乐/律动）、灵动岛、壁纸引擎（静态 + 自定义视频动态壁纸）。.NET Framework 4.8，WPF + WinForms，C# LangVersion 14。
 
 - 仓库：https://github.com/Recluse-Soul/RecluseDock（remote 已配好）
-- 当前版本：**v0.9.22.0**（2026-11-20）
+- 当前版本：**v0.0.0.1**（2026-12-03）
 - 工作目录：本仓库根目录（便携版运行目录与源码仓库是同一个目录，`RecluseDock.exe` 在根目录直接运行）
 
 ## 常用命令链
