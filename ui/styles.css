@@ -440,6 +440,36 @@ body[data-theme="dark"] .search-pill.searching {
   transform: scale(0.92);
 }
 
+.dock-label {
+  display: none;
+  max-width: calc(var(--icon-size) + 22px);
+  font-size: 10.5px;
+  line-height: 1.15;
+  color: var(--text-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+body.show-labels .dock-label {
+  display: block;
+}
+
+body.show-labels .dock-item[data-id] {
+  flex-direction: column;
+  gap: 2px;
+  padding-top: 3px;
+}
+
+body.show-labels .dock-item[data-id] .dock-dot {
+  bottom: 4px;
+}
+
+body.show-labels .dock-item:hover .dock-icon {
+  transform: translateY(-1px) scale(var(--hover-scale, 1.06));
+}
+
 .icon-fallback {
   color: #fff;
   font-weight: 650;

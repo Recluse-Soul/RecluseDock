@@ -282,9 +282,25 @@
     };
   }
 
+  function currentBarHeight() {
+    return S.config.settings && S.config.settings.show_labels ? 80 : BAR_H;
+  }
+
   function currentBarTotalHeight() {
     const capsule = S.config.settings.bar_form === "capsule";
-    return BAR_H + (capsule ? CAPSULE_GAP : 0);
+    return currentBarHeight() + (capsule ? CAPSULE_GAP : 0);
+  }
+
+  function autoHideLocked() {
+    if (S.panel) return true;
+    if (S.previewId) return true;
+    if (document.body.classList.contains("dragging-item")) return true;
+    return false;
+  }
+
+  function syncDockLock() {
+    if (IS_TOPBAR) return;
+    invoke("set_dock_lock", { locked: autoHideLocked() }).catch(() => {});
   }
 
   function panelHeight(name) {
@@ -1322,6 +1338,7 @@
       '" data-range="icon_size" /><span class="range-val">' +
       Number(s.icon_size || 44) +
       "px</span></div></div>" +
+      toggleRow("show_labels", "显示应用名称", "在 Dock 图标下方显示应用或文件名称") +
       toggleRow("hover_zoom", "悬停放大", "鼠标移入图标时轻微放大") +
       toggleRow("hover_preview", "悬停实时预览", "鼠标悬停在已运行的固定应用上约 0.3 秒，显示 DWM 实时窗口缩略图") +
       toggleRow("tray_mirror", "系统托盘镜像", "在 Dock 右侧镜像显示 Windows 通知区域图标；点击转发到真实图标") +
@@ -1367,6 +1384,8 @@
       "</div>" +
 
       '<div class="set-group"><div class="set-group-title">系统</div>' +
+      toggleRow("auto_hide", "自动隐藏 Dock", "鼠标离开 Dock 后自动收起，移动到屏幕底部边缘时重新显示") +
+      toggleRow("hide_in_fullscreen", "全屏时隐藏", "有全屏应用或视频播放时自动隐藏 Dock 与顶部栏") +
       toggleRow("take_over_taskbar", "接管 Windows 任务栏", "隐藏原生任务栏并释放其工作区；退出或恢复时自动还原。可能影响开始菜单动画，遇到异常可在托盘右键“恢复 Windows 任务栏”") +
       '<div class="set-row"><div class="set-text"><div class="set-label">登录后自动启动</div><div class="set-desc">通过当前用户启动项注册；程序移动后需要重新开启</div></div><div class="set-tail"><label class="switch"><input type="checkbox" data-setting="autostart"' +
       (S.autostart ? " checked" : "") +
@@ -1456,6 +1475,8 @@
           '">' +
           '<span class="dock-icon-wrap">' +
           iconTag(e, "dock-icon") +
+          '</span><span class="dock-label">' +
+          esc(e.name) +
           '</span><span class="dock-dot"></span></button>'
       )
       .join("");
@@ -1478,6 +1499,7 @@
     S.previewTimer = null;
     cancelPreviewHideTimer();
     S.previewId = null;
+    syncDockLock();
     invoke("hide_preview").catch(() => {});
   }
 
@@ -1509,6 +1531,7 @@
           ...itemRect,
         });
         S.previewId = id;
+        syncDockLock();
       } catch {
         /* No live window / DWM rejected it: keep the hover silent. */
       }
@@ -1520,6 +1543,7 @@
     S.previewTimer = null;
     cancelPreviewHideTimer();
     S.previewId = null;
+    syncDockLock();
     // Give the pointer time to travel from the dock icon onto the preview
     // window. The backend ignores this hide if the cursor is already inside
     // the preview and otherwise runs its own 420 ms leave timer.
@@ -1726,6 +1750,7 @@
             dragging = true;
             el.classList.add("dragging");
             document.body.classList.add("dragging-item");
+            syncDockLock();
             try {
               el.setPointerCapture(e2.pointerId);
             } catch {
@@ -1750,6 +1775,7 @@
           if (!dragging) return;
           el.classList.remove("dragging");
           document.body.classList.remove("dragging-item");
+          syncDockLock();
           S.suppressClickUntil = performance.now() + 350;
           if (opts.pinOnBar) {
             const bar = $("#bar");
@@ -1805,6 +1831,8 @@
     if (!s.hover_preview) hidePreviewNow();
     document.body.dataset.theme = s.theme === "dark" ? "dark" : "light";
     document.body.classList.toggle("mode-b", s.mode === "b");
+    document.body.classList.toggle("show-labels", !!s.show_labels);
+    document.documentElement.style.setProperty("--bar-h", currentBarHeight() + "px");
     if (!IS_TOPBAR) document.body.classList.toggle("capsule", s.bar_form === "capsule");
     document.documentElement.style.setProperty("--icon-size", Number(s.icon_size || 44) + "px");
     document.documentElement.style.setProperty("--hover-scale", s.hover_zoom === false ? "1" : "1.1");
@@ -1875,6 +1903,7 @@
     if (S.panel === "search" && name !== "search") await leaveSearch();
     if (S.panel === "control" && name !== "control") await endControlInteraction();
     S.panel = name;
+    syncDockLock();
     if (name === "calendar") S.calView = monthStart(new Date());
     renderPanel();
     updateSearchBar();
@@ -1911,6 +1940,7 @@
     if (prev === "search") await leaveSearch();
     if (prev === "control") await endControlInteraction();
     S.panel = null;
+    syncDockLock();
     renderPanel();
     updateSearchBar();
     scheduleFit(true);

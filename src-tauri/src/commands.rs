@@ -607,10 +607,9 @@ pub async fn update_settings(
     state: State<'_, AppState>,
     patch: serde_json::Value,
 ) -> Result<Config, String> {
-    let (cfg, prev_take, new_take, prev_mode, new_mode) = {
+    let (cfg, prev_take, new_take) = {
         let mut cfg = state.config.lock().unwrap_or_else(|e| e.into_inner());
         let prev_take = cfg.settings.take_over_taskbar;
-        let prev_mode = cfg.settings.mode.clone();
         let mut base = serde_json::to_value(&cfg.settings).map_err(|e| e.to_string())?;
         if let (Some(dst), Some(src)) = (base.as_object_mut(), patch.as_object()) {
             for (k, v) in src {
@@ -622,8 +621,7 @@ pub async fn update_settings(
         cfg.settings = settings;
         config::normalize(&mut cfg);
         let new_take = cfg.settings.take_over_taskbar;
-        let new_mode = cfg.settings.mode.clone();
-        (cfg.clone(), prev_take, new_take, prev_mode, new_mode)
+        (cfg.clone(), prev_take, new_take)
     };
     if new_take != prev_take {
         if new_take {
@@ -633,10 +631,13 @@ pub async fn update_settings(
         }
     }
     persist(&app, &cfg)?;
-    if new_mode != prev_mode {
-        crate::set_topbar_visible(&app, new_mode == "b");
-    }
+    crate::visibility::set_options(&app, &cfg);
     Ok(cfg)
+}
+
+#[tauri::command]
+pub fn set_dock_lock(app: AppHandle, locked: bool) {
+    crate::visibility::set_lock(&app, locked);
 }
 
 #[tauri::command]

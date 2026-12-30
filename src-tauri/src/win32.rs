@@ -7,13 +7,13 @@ use std::ffi::c_void;
 use std::io::Cursor;
 use std::mem::{size_of, zeroed};
 use windows_sys::Win32::Foundation::{
-    CloseHandle, BOOL, HANDLE, HINSTANCE, HWND, LPARAM, POINT,
+    CloseHandle, BOOL, HANDLE, HINSTANCE, HWND, LPARAM, POINT, RECT,
 };
 use windows_sys::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
 use windows_sys::Win32::Graphics::Gdi::{
     CreateCompatibleDC, DeleteDC, DeleteObject, GetDC, GetDIBits, GetMonitorInfoW, GetObjectW,
-    MonitorFromPoint, ReleaseDC, BITMAP, BITMAPINFO, BITMAPINFOHEADER, BI_RGB,
-    DIB_RGB_COLORS, HMONITOR, MONITORINFO, MONITOR_DEFAULTTOPRIMARY,
+    MonitorFromPoint, MonitorFromWindow, ReleaseDC, BITMAP, BITMAPINFO, BITMAPINFOHEADER, BI_RGB,
+    DIB_RGB_COLORS, HMONITOR, MONITORINFO, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTOPRIMARY,
 };
 use windows_sys::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
 use windows_sys::Win32::System::Threading::{
@@ -29,9 +29,10 @@ use windows_sys::Win32::UI::Shell::{
     SHGetFileInfoW, SHFILEINFOW, SHGFI_ICON, SHGFI_LARGEICON, ShellExecuteW,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    BringWindowToTop, DestroyIcon, EnumWindows, GetClassNameW,
+    BringWindowToTop, DestroyIcon, EnumWindows, GetClassNameW, GetCursorPos,
     GetForegroundWindow, GetIconInfo, GetWindow, GetWindowLongPtrW,
-    GetWindowLongW, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindow, IsWindowVisible,
+    GetWindowLongW, GetWindowRect, GetWindowTextW, GetWindowThreadProcessId, IsIconic, IsWindow,
+    IsWindowVisible,
     PostMessageW, SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindow,
     ShowWindowAsync, GWL_EXSTYLE, GW_OWNER, HICON, HWND_NOTOPMOST, HWND_TOPMOST, ICONINFO,
     SW_MINIMIZE, SW_RESTORE, SW_SHOW, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
@@ -431,6 +432,75 @@ pub fn primary_monitor_metrics(hwnd: i64) -> MonitorMetrics {
         metrics.dpi = dpi;
         metrics.scale = dpi as f64 / PROCESS_DPI as f64;
         metrics
+    }
+}
+
+pub fn cursor_position() -> (i32, i32) {
+    let mut pt = POINT { x: 0, y: 0 };
+    unsafe {
+        GetCursorPos(&mut pt);
+    }
+    (pt.x, pt.y)
+}
+
+pub fn window_rect(hwnd: i64) -> Option<(i32, i32, i32, i32)> {
+    unsafe {
+        let h = hwnd_from_i64(hwnd);
+        if h.is_null() {
+            return None;
+        }
+        let mut r: RECT = zeroed();
+        if GetWindowRect(h, &mut r) == 0 {
+            return None;
+        }
+        Some((r.left, r.top, r.right, r.bottom))
+    }
+}
+
+/// True when the foreground window is a third-party fullscreen app (covers its
+/// whole monitor), excluding the desktop/shell and our own windows.
+pub fn is_fullscreen_foreground() -> bool {
+    unsafe {
+        let fg = GetForegroundWindow();
+        if fg.is_null() {
+            return false;
+        }
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(fg, &mut pid);
+        if pid == GetCurrentProcessId() {
+            return false;
+        }
+        let cls = window_class(fg);
+        if matches!(
+            cls.as_str(),
+            "Progman"
+                | "WorkerW"
+                | "Shell_TrayWnd"
+                | "Shell_SecondaryTrayWnd"
+                | "Windows.UI.Core.CoreWindow"
+                | "MultitaskingViewFrame"
+                | "ForegroundStaging"
+        ) {
+            return false;
+        }
+        if IsIconic(fg) != 0 || IsWindowVisible(fg) == 0 {
+            return false;
+        }
+        let mut r: RECT = zeroed();
+        if GetWindowRect(fg, &mut r) == 0 {
+            return false;
+        }
+        let mon = MonitorFromWindow(fg, MONITOR_DEFAULTTONEAREST);
+        let mut info: MONITORINFO = zeroed();
+        info.cbSize = size_of::<MONITORINFO>() as u32;
+        if GetMonitorInfoW(mon, &mut info) == 0 {
+            return false;
+        }
+        let m = info.rcMonitor;
+        r.left <= m.left + 1
+            && r.top <= m.top + 1
+            && r.right >= m.right - 1
+            && r.bottom >= m.bottom - 1
     }
 }
 

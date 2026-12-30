@@ -1,9 +1,9 @@
 # RecluseDock 开发交接文档
 
-> 交接时间：2026-12-30 16:25（Asia/Shanghai）  
+> 交接时间：2026-12-30 17:48（Asia/Shanghai）  
 > 项目目录：`D:\A-Zhao\Recluse\RecluseDock`  
 > 目标 ID：`goal-2360683a-bb43-409f-9874-1fc4019f1257`（已按用户要求暂停，phase = paused，revision 8）  
-> 本节点：**P0 已完成；P1 第 1 项「形态 B 顶部栏 + 通知中心」与第 5 项「控制中心真实能力」已完成并验证。**
+> 本节点：**P0 已完成；P1 第 1 项「形态 B 顶部栏 + 通知中心」、第 5 项「控制中心真实能力」与第 6 项「设置补齐」已完成并验证。**
 
 ---
 
@@ -12,8 +12,8 @@
 1. 项目是 **Rust + Tauri 2 + WebView2** 的 Windows 11 仿 HarmonyOS Dock，代码全部在 `D:\A-Zhao\Recluse\RecluseDock`，**目前没有 git 仓库、README、release 构建或安装包**。
 2. 当前可执行文件：[reclusedock.exe](D:/A-Zhao/Recluse/RecluseDock/src-tauri/target/debug/reclusedock.exe)（**debug 构建**，前端资源编译时嵌入二进制，改 `ui/` 后必须重新 `cargo build`）。
 3. 应用当前**未运行**；原生 Windows 任务栏**已恢复可见**；接管日志已删除；用户配置已重置为首次运行状态（见第 10 节）。
-4. 已实现并验证：底部栏与胶囊形态、开始按钮唤起原生开始菜单、自绘搜索（应用/文件名/文本内容）、九宫格抽屉、固定项启动/切换/最小化/运行圆点、日历、深浅主题、**DWM 实时悬停预览**、**Windows 11 托盘镜像（可见图标 + 溢出区 + 左键/右键转发）**、**形态 B 顶部栏 + 通知中心（WinRT UserNotificationListener）**、**控制中心真实能力（Core Audio 音量/静音/麦克风/音频输入输出切换、WLAN API Wi‑Fi 扫描/连接/断开、WinRT 蓝牙开关与已配对设备）**、任务栏接管与恢复、自启动注册、托盘菜单、单实例。
-5. 尚未开始：`show_labels`、`auto_hide`、`hide_in_fullscreen` 的实际逻辑；通知中心清空按钮与权限拒绝场景未实测；Wi‑Fi 新网络密码连接与蓝牙开关未做破坏性实测。
+4. 已实现并验证：底部栏与胶囊形态、开始按钮唤起原生开始菜单、自绘搜索（应用/文件名/文本内容）、九宫格抽屉、固定项启动/切换/最小化/运行圆点、日历、深浅主题、**DWM 实时悬停预览**、**Windows 11 托盘镜像（可见图标 + 溢出区 + 左键/右键转发）**、**形态 B 顶部栏 + 通知中心（WinRT UserNotificationListener）**、**控制中心真实能力（Core Audio 音量/静音/麦克风/音频输入输出切换、WLAN API Wi‑Fi 扫描/连接/断开、WinRT 蓝牙开关与已配对设备）**、**设置补齐（图标名称标签、自动隐藏、全屏时隐藏，以及 `search_roots`/`clock_seconds`/`show_running_dot` 联通）**、任务栏接管与恢复、自启动注册、托盘菜单、单实例。
+5. 尚未开始：P1 第 7 项「搜索增强」与第 8 项「托盘镜像精修」；通知中心清空按钮与权限拒绝场景未实测；Wi‑Fi 新网络密码连接与蓝牙开关未做破坏性实测。
 6. 工程化基线已完成：README、git 基线提交（`c6b0b89`）、`cargo build` 0 warning、`cargo test --lib` 4/4、`smoke-m1.mjs` 15/15。后续优先级见第 8 节。
 
 ---
@@ -137,7 +137,7 @@ cd D:\A-Zhao\Recluse\RecluseDock
 | 任务栏接管 | ✅ 主流程已验证 | 记录 AppBar 原状态、设 ABS_AUTOHIDE、隐藏任务栏窗口；异常强杀后重启自愈；正常退出/恢复按钮还原；**仅主显示器** |
 | 自启动 | 🟡 已写 | `HKCU\...\Run` 写 `"exe" --startup`；尚未找机会重启验证 |
 | 系统托盘菜单/单实例 | ✅ | 显示隐藏、搜索、抽屉、设置、恢复任务栏、退出；再次启动会显示 Dock |
-| 设置面板 | 🟡 多数可用 | 栏形态、形态 A/B、主题、图标大小、悬停放大、悬停实时预览、托盘镜像、运行指示、时钟秒、文件/内容搜索、搜索范围、任务栏接管、开机自启、恢复任务栏、退出；日期/版本/退出卡片 |
+| 设置面板 | ✅ 补齐 | 栏形态、形态 A/B、主题、图标大小、显示应用名称、悬停放大、悬停实时预览、托盘镜像、运行指示、时钟秒、自动隐藏 Dock、全屏时隐藏、文件/内容搜索、搜索范围、任务栏接管、开机自启、恢复任务栏、退出；日期/版本/退出卡片 |
 | HarmonyOS 图标素材 | 🟡 本轮接入一部分 | `ui/assets/harmony/` 11 个；开始键/搜索/应用中心/电池/WiFi/音量已用；铃铛/时钟/日历/设置/展开箭头已复制供后续用；其余在 `icons/` 未用 |
 | 文档/打包/git/发布 | ❌ | 无 README、无 git、无 release、无安装包；本文件是首份交接文档 |
 
@@ -365,6 +365,28 @@ cd D:\A-Zhao\Recluse\RecluseDock
 - 形态 B topbar 打开控制中心：面板右对齐、高 675、音频/Wi‑Fi/蓝牙数据均加载；控制中心面板底部滚动可见“蓝牙设备”和“电源（台式机）”。
 - **未实测**（避免影响用户设备/网络）：Wi‑Fi 实际连接/断开（未连接任何真实 AP，未创建新配置）、蓝牙开关切换（会断开当前 FreeClip 耳机）、无音频设备/无无线网卡等异常分支。
 
+### 4.6 设置补齐（P1 第 6 项，2026-12-30 17:35–17:48）
+
+**后端**
+- 新增 `src-tauri/src/visibility.rs`：集中管理 Dock/topbar 可见性，状态含 `user_hidden`（托盘/单实例）、`auto_hidden`、`fullscreen_hidden`、`locked`（前端面板/拖拽/预览交互锁）及对应设置项；`apply()` 按 `dock_visible = !user_hidden && !auto_hidden && !fullscreen_hidden`、`topbar_visible = topbar_enabled && !user_hidden && !fullscreen_hidden` 统一 show/hide，避免多个隐藏来源互相覆盖。
+- 监控线程约 70ms 轮询：`win32::is_fullscreen_foreground()`（前台窗口非本进程/非桌面 shell 类，且窗口矩形覆盖所在显示器 `rcMonitor` ±1px）驱动 `fullscreen_hidden`；`auto_hide` 且未 `user_hidden`/`locked` 时，用 `win32::window_rect(dock_hwnd)` + `win32::cursor_position()` 判断光标是否在 Dock 内或贴近底边（rect.bottom-3..+12 且 x 在窗口范围），离开约 650ms 后自动隐藏，贴近底边或锁定时立即显示。
+- `win32.rs` 新增 `cursor_position()`、`window_rect()`、`is_fullscreen_foreground()`（复用 `GetForegroundWindow`/`GetWindowRect`/`MonitorFromWindow`/`GetMonitorInfoW`）。
+- `lib.rs`：注册 `visibility::VisState` 与 `spawn_monitor`；`show_surfaces`/`toggle_surfaces` 改为走 `visibility::set_user_hidden`；`set_topbar_visible` 改为 `set_topbar_enabled`；移除不再使用的 `show_dock`/`current_mode`；注册 `set_dock_lock`。
+- `commands.rs`：`update_settings` 持久化后调用 `visibility::set_options(&app, &cfg)` 同步三个设置；新增 `set_dock_lock` 命令。
+
+**前端**
+- `ui/app.js`：`renderDock()` 为固定项输出 `<span class="dock-label">`；`currentBarHeight()` 在 `show_labels` 开启时为 80px（默认 64px），`currentBarTotalHeight()`/`applyFit()` 跟随；`applyConfig` 切换 `body.show-labels` 并更新 `--bar-h`。
+- 设置外观组新增「显示应用名称」，系统组新增「自动隐藏 Dock」「全屏时隐藏」开关。
+- 新增 `autoHideLocked()`/`syncDockLock()`：面板打开、拖拽排序、悬停预览期间通过 `set_dock_lock` 锁住 Dock；`openPanel`/`closePanel`、预览显示/释放/隐藏、拖拽开始/结束时同步。
+- `ui/styles.css`：新增 `.dock-label` 与 `body.show-labels` 样式（单行省略、约 10.5px、图标+名称纵向排列、圆点避让）。
+
+**验证（2026-12-30 17:40–17:48）**
+- `cargo build --features tauri/custom-protocol` 0 warning；`cargo test --lib` 4/4；`smoke-m1.mjs` 15/15。
+- `show_labels`：设置开关点击与后端均生效，Dock 栏高 64→80、固定项显示 `notepad` 标签（截图确认）；恢复后 64。
+- `auto_hide`：光标移到屏幕中部后 Dock 窗口 `IsWindowVisible=false`，移到屏幕底部边缘后恢复可见；打开控制中心面板后光标离开 1.3s 仍保持可见，关闭面板后自动隐藏。
+- `hide_in_fullscreen`：用临时全屏 WinForms 窗口（覆盖 2560×1440 显示器、强制前台）测试，全屏期间 Dock 隐藏、关闭后恢复可见；`hide_in_fullscreen` 比较条件曾误用设置项而非 `fullscreen_hidden` 导致不生效，已修复并复测通过。
+- `search_roots` 写入/清空、`clock_seconds`（时钟显示 `HH:MM:SS`）、`show_running_dot`（运行中 Edge 固定项 `running foreground` 类随开关增减）均实测联通；测试用固定项/临时设置已清理，配置恢复干净默认。
+
 ---
 
 ## 5. 已验证 / 未验证清单
@@ -386,8 +408,8 @@ cd D:\A-Zhao\Recluse\RecluseDock
 
 ### 5.3 尚未验证 / 未重跑
 
-- **`smoke-m1.mjs` 在图标、DWM 预览、托盘改动后尚未重跑**；先重跑并修回归。
-- Rust 单测（`cargo test --lib`）本轮没有跑；预计仍应通过 4 个测试（图标探测、搜索根/内容匹配、skip 列表、UTF-16 解码），但新模块没有专门测试。
+- `smoke-m1.mjs` 已在设置补齐阶段重跑 15/15；`cargo test --lib` 4/4；`cargo build` 0 warning（2026-12-30 17:48）。
+- 新增 `visibility.rs` 无专门 Rust 单测，自动隐藏/全屏隐藏通过实机窗口与临时全屏窗口验证。
 - 托盘隐藏图标（面板内）左键/右键在非接管与接管下均未逐一点击实测；特别是接管下右键隐藏图标，`capture_taskbar` 在 `ShowContextMenu()` 后马上隐藏任务栏，菜单可能被关闭；需要验证/修。
 - 接管下可见托盘图标右键：同样因为 `capture_taskbar` 会立刻隐藏任务栏，原生上下文菜单是否保留未知（非接管下已实测 ok）。若要修：右键时让任务栏在菜单打开期间保持显示，或改为在 Dock 内自绘菜单/其他转发方式。
 - 接管下点击可见图标：`capture_taskbar` 会临时显示任务栏、Invoke、再隐藏；实测网络左键 ok，但不同应用的托盘图标（尤其有弹出菜单/本身是 XAML flyout）需逐一验证。
@@ -453,7 +475,9 @@ cd D:\A-Zhao\Recluse\RecluseDock
 - 形态 B 已实现；注意 `topbar` 窗口需要 `capabilities/default.json` 放行，否则事件监听会被 Tauri 拒绝。
 - 通知中心仅支持 Windows Toast（`NotificationKinds::Toast`），不显示未读数量/徽标；`clear_notifications` 会清空整个 Windows 通知中心；通知点击只按 AUMID 激活来源应用，不传递 toast 的 launch 参数；未实现 PowerShell bridge 降级（WinRT 不可用时显示引导）。
 - 控制中心：Wi‑Fi 连接仅支持开放网络或 WPA2/WPA3-Personal（不处理 802.1X 企业认证）；切换蓝牙会真实断开当前蓝牙音频设备；音频/麦克风静音取决于驱动是否支持端点音量接口。
-- `show_labels`（Dock 图标下标签）、`auto_hide`（自动隐藏）、`hide_in_fullscreen`（全屏隐藏）后端有字段/设置可能未接 UI 逻辑：检查 `app.js` 是否暴露 `show_labels` 开关；本轮搜索只看到 `hover_preview`/`hover_zoom`；`hide_in_fullscreen`、`auto_hide` 均无实际逻辑。
+- `show_labels`：标签单行省略，最大宽度约 `icon_size + 22px`；开启后栏高 80px，胶囊形态总高相应增加；标签不参与点击（`pointer-events:none`）。
+- `auto_hide`：仅当 `user_hidden=false` 且未被前端交互锁定时生效；Dock 隐藏后通过贴近屏幕底部边缘（窗口底边 -3..+12px、x 在窗口范围）或锁住交互恢复；锁定由面板打开/拖拽/悬停预览触发，不包含输入法/密码输入等所有场景。
+- `hide_in_fullscreen`：仅检测**前台**窗口覆盖其所在显示器（±1px）；被其他置顶窗口遮挡或非前台全屏不触发；排除本进程与常见桌面 shell 类名；仅主显示器布局下实测，多显示器未专门验证。
 - `bar_form` 胶囊时背景/圆角/位置已验证到宽度；胶囊下预览锚点/托盘面板显示尚未专门验证。
 - 图标素材版权/许可：仅原型阶段使用，发布/分发前需替换为官方授权资源或自绘；`icons/` 中其余图标未接入。
 - 版本 0.1.0，debug 构建；无安装器/自动更新/崩溃日志/遥测。
@@ -490,10 +514,10 @@ cd D:\A-Zhao\Recluse\RecluseDock
 5. **控制中心真实能力** — ✅ 已完成（见 4.5）
    - 已实现 Core Audio 音量/静音/麦克风静音/输入输出设备切换（IPolicyConfig）、WLAN API Wi‑Fi 扫描/连接/断开、WinRT 蓝牙开关与已配对设备列表；前端控制中心面板已重写。
    - 遗留：Wi‑Fi 实际连接/断开与蓝牙开关未做破坏性实测；不支持 802.1X 企业认证与蓝牙新设备配对。
-6. **设置补齐**
-   - `show_labels`、`auto_hide`、`hide_in_fullscreen`：修 UI + 后端逻辑。
-   - 设置里 `mode:"b"` 已启用（形态 A/B 分段按钮）。`tray_mirror`/`hover_preview` 已加开关。
-   - 验证 `search_roots` 添加/移除、`clock_seconds`、`show_running_dot` 等前后端联通。
+6. **设置补齐** — ✅ 已完成（见 4.6）
+   - 新增 `visibility.rs` 统一管理托盘隐藏/自动隐藏/全屏隐藏/交互锁定；前端补齐 `show_labels` 标签与动态栏高、三个设置开关、`set_dock_lock` 同步。
+   - 已实测 `show_labels`、`auto_hide`、`hide_in_fullscreen`，并验证 `search_roots`、`clock_seconds`、`show_running_dot` 前后端联通。
+   - 遗留：自动隐藏锁定不覆盖所有输入场景；全屏检测仅前台窗口、未做多显示器验证。
 7. **搜索增强**
    - Store 应用启动验证（`explorer.exe "shell:AppsFolder\..."`）；`.lnk` 匹配；应用图标 fallback；文件搜索排除项优化；可选 Office/PDF 内容解析（后需求）。
 8. **托盘镜像精修**
@@ -520,6 +544,7 @@ cd D:\A-Zhao\Recluse\RecluseDock
 | [src-tauri/src/audio.rs](D:/A-Zhao/Recluse/RecluseDock/src-tauri/src/audio.rs) | **本轮新增**：Core Audio 音量/静音/麦克风、端点枚举、`IPolicyConfig` 默认设备切换 |
 | [src-tauri/src/wifi.rs](D:/A-Zhao/Recluse/RecluseDock/src-tauri/src/wifi.rs) | **本轮新增**：WLAN API 状态/扫描/连接（含配置 XML）/断开 |
 | [src-tauri/src/bluetooth.rs](D:/A-Zhao/Recluse/RecluseDock/src-tauri/src/bluetooth.rs) | **本轮新增**：WinRT Radio 开关 + 已配对蓝牙设备列表 |
+| [src-tauri/src/visibility.rs](D:/A-Zhao/Recluse/RecluseDock/src-tauri/src/visibility.rs) | **本轮新增**：Dock/topbar 可见性状态机（托盘隐藏/自动隐藏/全屏隐藏/交互锁）与 70ms 监控线程 |
 | [src-tauri/src/search.rs](D:/A-Zhao/Recluse/RecluseDock/src-tauri/src/search.rs) | 应用索引、文件/内容搜索、事件流、单测 |
 | [src-tauri/tauri.conf.json](D:/A-Zhao/Recluse/RecluseDock/src-tauri/tauri.conf.json) | 双窗口配置：`dock` + `topbar`（均透明无边框置顶 skipTaskbar） |
 | [src-tauri/capabilities/default.json](D:/A-Zhao/Recluse/RecluseDock/src-tauri/capabilities/default.json) | Tauri capability：`windows: ["dock","topbar"]`，`core:default` |
@@ -542,7 +567,7 @@ cd D:\A-Zhao\Recluse\RecluseDock
 - `reclusedock` 进程：**不存在**。
 - 原生任务栏：**可见**。
 - `taskbar-takeover.json`：**不存在**。
-- `config.json`：`mode:"a"`、`bar_form:"full"`、`theme:"light"`、`take_over_taskbar:false`、`pinned:[]`、`drawer:[]`、`search_roots:[]`、`hover_preview:true`、`tray_mirror:true`（完整内容见 1.3）。
+- `config.json`：`mode:"a"`、`bar_form:"full"`、`theme:"light"`、`take_over_taskbar:false`、`pinned:[]`、`drawer:[]`、`search_roots:[]`、`show_labels:false`、`auto_hide:false`、`hide_in_fullscreen:true`、`clock_seconds:false`、`show_running_dot:true`、`hover_preview:true`、`tray_mirror:true`（完整内容见 1.3）。
 - 最后启动的进程已通过 `quit_app` 正常退出；`git status` 仅包含本轮 P1 改动（工作区未提交，等待用户确认后提交）。
 - 原 `%LOCALAPPDATA%\RecluseDock\` 下旧 RecluseBoard 文件未改动。
 

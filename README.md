@@ -15,9 +15,10 @@ HarmonyOS 风格的 Windows 11 底部 Dock / 任务栏替代工具。Tauri 2（R
 - 形态 B 顶部栏：顶部左侧通知中心入口、右侧托盘镜像 / 时间日期 / 控制中心，底部保留开始、搜索与 Dock
 - 通知中心：WinRT `UserNotificationListener` 读取 Windows 通知，按应用分组、清空、点击打开来源应用，权限引导（无未读徽标）
 - 控制中心真实能力：Core Audio 音量/静音/麦克风静音、音频输出/输入设备枚举与切换；WLAN API Wi‑Fi 扫描/连接/断开；WinRT 蓝牙开关与已配对设备列表；电池状态
+- 设置补齐：Dock 图标下显示应用名称（`show_labels`，栏高自动增高）、自动隐藏 Dock（`auto_hide`，鼠标离开后收起、贴近屏幕底部恢复）、全屏应用时隐藏 Dock 与顶部栏（`hide_in_fullscreen`）
 
 **未完成 / 占位**
-- 设置项 `show_labels`、`auto_hide`、`hide_in_fullscreen` 仅有配置字段，未接入界面逻辑
+- 搜索增强、托盘镜像精修尚未开始；通知中心清空/权限拒绝场景与 Wi‑Fi 实际连接、蓝牙开关未做破坏性实测
 
 更详细的开发记录、排错结论与遗留任务见 [HANDOFF.md](HANDOFF.md)。
 
@@ -88,7 +89,7 @@ node scripts\smoke-m1.mjs
 | 路径 | 说明 |
 |---|---|
 | `ui/` | 前端页面（`index.html`、`app.js`、`styles.css`、`assets/harmony/` 图标） |
-| `src-tauri/src/` | Rust 后端（`lib.rs` 入口、`commands.rs` 命令、`tray.rs` 托盘、`taskbar.rs` 接管、`preview.rs` 预览、`notifications.rs` 通知中心、`audio.rs` 音频、`wifi.rs` Wi‑Fi、`bluetooth.rs` 蓝牙、`search.rs` 搜索、`win32.rs` Win32 封装、`config.rs` 配置） |
+| `src-tauri/src/` | Rust 后端（`lib.rs` 入口、`commands.rs` 命令、`tray.rs` 托盘、`taskbar.rs` 接管、`preview.rs` 预览、`notifications.rs` 通知中心、`audio.rs` 音频、`wifi.rs` Wi‑Fi、`bluetooth.rs` 蓝牙、`visibility.rs` 自动隐藏/全屏隐藏、`search.rs` 搜索、`win32.rs` Win32 封装、`config.rs` 配置） |
 | `src-tauri/tauri.conf.json` | Tauri 窗口与打包配置 |
 | `icons/` | 原始图标素材（37 个 PNG） |
 | `scripts/` | 冒烟测试（`smoke-m1.mjs`）、CDP 辅助（`cdp-eval.mjs`）、图标生成脚本 |
@@ -104,4 +105,5 @@ node scripts\smoke-m1.mjs
 - 托盘面板打开期间不做实时刷新，依赖 7 秒轮询与操作后刷新。
 - 通知中心仅显示 Windows Toast 通知，不显示未读数量；首次读取需要系统允许通知访问，若被拒绝可在面板内打开 Windows 通知设置后重试；点击通知只按来源应用 AUMID 打开应用，不传递 toast 启动参数；清空会清空整个 Windows 通知中心。
 - Wi‑Fi 连接支持开放网络与 WPA2/WPA3-Personal（不支持 802.1X 企业认证）；蓝牙仅支持开关与查看已配对设备，不支持在控制中心配对或断开单个设备；切换蓝牙会真实断开当前蓝牙音频设备；麦克风静音依赖声卡驱动是否支持采集端点静音。
+- 自动隐藏（`auto_hide`）在面板打开、拖拽排序或悬停预览期间会锁定显示；全屏隐藏（`hide_in_fullscreen`）仅检测覆盖所在显示器的前台窗口，被其他置顶窗口遮挡或非前台全屏不会触发；应用名称标签单行省略显示。
 - 图标与视觉素材来自 HarmonyOS，仅用于个人学习与本地使用，版权归原厂所有。

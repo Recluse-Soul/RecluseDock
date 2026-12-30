@@ -8,6 +8,7 @@ mod preview;
 mod search;
 mod taskbar;
 mod tray;
+mod visibility;
 mod wifi;
 mod win32;
 
@@ -20,47 +21,13 @@ fn dock_hwnd(window: &tauri::WebviewWindow) -> Option<i64> {
     window.hwnd().ok().map(|h| h.0 as isize as i64)
 }
 
-fn show_dock(app: &AppHandle) {
-    if let Some(window) = app.get_webview_window("dock") {
-        let _ = window.show();
-        if let Some(h) = dock_hwnd(&window) {
-            win32::ensure_topmost(h);
-        }
-    }
-}
-
-fn current_mode(app: &AppHandle) -> String {
-    app.try_state::<AppState>()
-        .map(|s| {
-            s.config
-                .lock()
-                .unwrap_or_else(|e| e.into_inner())
-                .settings
-                .mode
-                .clone()
-        })
-        .unwrap_or_else(|| "a".to_string())
-}
-
 /// Show or hide the mode-B top status bar window.
 pub fn set_topbar_visible(app: &AppHandle, visible: bool) {
-    if let Some(window) = app.get_webview_window("topbar") {
-        if visible {
-            let _ = window.show();
-            if let Some(h) = dock_hwnd(&window) {
-                win32::ensure_topmost(h);
-            }
-        } else {
-            let _ = window.hide();
-        }
-    }
+    visibility::set_topbar_enabled(app, visible);
 }
 
 fn show_surfaces(app: &AppHandle) {
-    show_dock(app);
-    if current_mode(app) == "b" {
-        set_topbar_visible(app, true);
-    }
+    visibility::set_user_hidden(app, false);
 }
 
 fn toggle_surfaces(app: &AppHandle) {
@@ -68,12 +35,7 @@ fn toggle_surfaces(app: &AppHandle) {
         return;
     };
     let visible = window.is_visible().unwrap_or(false);
-    if visible {
-        let _ = window.hide();
-        set_topbar_visible(app, false);
-    } else {
-        show_surfaces(app);
-    }
+    visibility::set_user_hidden(app, visible);
 }
 
 /// Initial geometry for the bottom dock window (kept at the bottom in both
@@ -131,12 +93,20 @@ pub fn run() {
     let initial_config = config::load();
     taskbar::recover_at_startup(initial_config.settings.take_over_taskbar);
     std::thread::spawn(search::warm_app_index);
+    let initial_auto_hide = initial_config.settings.auto_hide;
+    let initial_hide_fs = initial_config.settings.hide_in_fullscreen;
+    let initial_topbar = initial_config.settings.mode == "b";
 
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
             show_surfaces(app);
         }))
         .manage(AppState::new(initial_config))
+        .manage(visibility::VisState::new(
+            initial_auto_hide,
+            initial_hide_fs,
+            initial_topbar,
+        ))
         .setup(|app| {
             let window = app
                 .get_webview_window("dock")
@@ -163,6 +133,7 @@ pub fn run() {
             }
 
             setup_tray(app)?;
+            visibility::spawn_monitor(app.handle().clone());
 
             let handle = app.handle().clone();
             std::thread::spawn(move || loop {
@@ -222,6 +193,7 @@ pub fn run() {
             commands::disconnect_wifi,
             commands::get_bluetooth_state,
             commands::set_bluetooth_enabled,
+            commands::set_dock_lock,
             commands::set_autostart,
             commands::restore_native_taskbar,
             commands::quit_app,
