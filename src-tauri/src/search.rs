@@ -1,6 +1,7 @@
 use serde::Serialize;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::fs;
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
@@ -51,6 +52,9 @@ struct IndexedApp {
     name_lower: String,
     name: String,
     path: String,
+    /// Lower-case alternate names (shortcut target / executable stem) used to
+    /// match localized shortcuts by their real executable name.
+    aliases: Vec<String>,
 }
 
 static APP_INDEX: OnceLock<std::sync::Mutex<Vec<IndexedApp>>> = OnceLock::new();
@@ -79,15 +83,16 @@ fn start_menu_roots() -> Vec<PathBuf> {
 pub fn warm_app_index() {
     let mut apps: Vec<IndexedApp> = Vec::new();
     let mut seen = HashSet::new();
-    let mut seen_names = HashSet::new();
+    let mut seen_names: HashMap<String, usize> = HashMap::new();
     // "Get-StartApps" covers Store/UWP apps and shell-registered Win32 apps that
     // have no .lnk under the Start Menu Programs folder on Windows 11. It runs
     // once on the background warm-up thread (about a second).
     for app in start_apps_via_powershell() {
-        if !seen_names.insert(app.name_lower.clone()) {
+        if seen_names.contains_key(&app.name_lower) {
             continue;
         }
         seen.insert(app.path.to_lowercase());
+        seen_names.insert(app.name_lower.clone(), apps.len());
         apps.push(app);
     }
     let mut roots = start_menu_roots();
@@ -127,13 +132,42 @@ pub fn warm_app_index() {
                 continue;
             }
             let path_str = path.to_string_lossy().to_string();
-            if !seen.insert(path_str.to_lowercase()) || !seen_names.insert(name.to_lowercase()) {
+            let name_lower = name.to_lowercase();
+            if !seen.insert(path_str.to_lowercase()) {
                 continue;
             }
+            let mut aliases = Vec::new();
+            if ext == "lnk" {
+                if let Some(target) = crate::win32::resolve_shortcut(&path_str) {
+                    if let Some(stem) = Path::new(&target).file_stem() {
+                        let s = stem.to_string_lossy().to_lowercase();
+                        if s.len() >= 2 && s != name_lower && !aliases.contains(&s) {
+                            aliases.push(s);
+                        }
+                    }
+                }
+            } else if matches!(ext.as_str(), "exe" | "bat" | "cmd" | "appref-ms") {
+                if let Some(stem) = path.file_stem() {
+                    let s = stem.to_string_lossy().to_lowercase();
+                    if s.len() >= 2 && s != name_lower && !aliases.contains(&s) {
+                        aliases.push(s);
+                    }
+                }
+            }
+            if let Some(&idx) = seen_names.get(&name_lower) {
+                for a in aliases {
+                    if !apps[idx].aliases.contains(&a) {
+                        apps[idx].aliases.push(a);
+                    }
+                }
+                continue;
+            }
+            seen_names.insert(name_lower.clone(), apps.len());
             apps.push(IndexedApp {
-                name_lower: name.to_lowercase(),
+                name_lower,
                 name,
                 path: path_str,
+                aliases,
             });
         }
     }
@@ -142,6 +176,36 @@ pub fn warm_app_index() {
     if let Ok(mut guard) = index_lock().lock() {
         *guard = apps;
     }
+}
+
+/// Derive searchable aliases from a Start Apps AppID: executable stems for
+/// path-based entries and the meaningful tail of AUMIDs (e.g. Feishu, WindowsCalculator).
+fn alias_from_appid(appid: &str, is_file_path: bool) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut push = |s: &str| {
+        let s = s.trim().trim_matches('"').to_lowercase();
+        if s.len() >= 2 && !out.contains(&s) {
+            out.push(s);
+        }
+    };
+    if is_file_path {
+        if let Some(stem) = Path::new(appid).file_stem() {
+            push(&stem.to_string_lossy());
+        }
+        return out;
+    }
+    if let Some((_, tail)) = appid.rsplit_once('\\') {
+        if let Some(stem) = Path::new(tail).file_stem() {
+            push(&stem.to_string_lossy());
+        }
+        return out;
+    }
+    let base = appid.split('!').next().unwrap_or(appid);
+    let base = base.split('_').next().unwrap_or(base);
+    if let Some(seg) = base.rsplit('.').next() {
+        push(seg);
+    }
+    out
 }
 
 fn start_apps_via_powershell() -> Vec<IndexedApp> {
@@ -174,18 +238,43 @@ fn start_apps_via_powershell() -> Vec<IndexedApp> {
         }
         // Some Win32 start entries expose the executable path itself as AppID;
         // others expose a shell AppID that only resolves through AppsFolder.
-        let path = if appid.as_bytes().get(1) == Some(&b':') {
+        let is_file_path = appid.as_bytes().get(1) == Some(&b':');
+        let path = if is_file_path {
             appid.to_string()
         } else {
             format!("shell:AppsFolder\\{}", appid)
         };
+        let name_lower = name.to_lowercase();
+        let mut aliases = alias_from_appid(appid, is_file_path);
+        aliases.retain(|a| a.len() >= 2 && *a != name_lower);
         apps.push(IndexedApp {
-            name_lower: name.to_lowercase(),
+            name_lower,
             name: name.to_string(),
             path,
+            aliases,
         });
     }
     apps
+}
+
+fn app_match_rank(app: &IndexedApp, tokens: &[String], joined: &str) -> Option<u8> {
+    if tokens.iter().all(|t| app.name_lower.contains(t)) {
+        return Some(if app.name_lower == joined {
+            0
+        } else if app.name_lower.starts_with(&tokens[0]) {
+            1
+        } else {
+            2
+        });
+    }
+    if app
+        .aliases
+        .iter()
+        .any(|alias| tokens.iter().all(|t| alias.contains(t)))
+    {
+        return Some(3);
+    }
+    None
 }
 
 pub fn search_apps(query: &str, limit: usize) -> Vec<SearchHit> {
@@ -197,21 +286,15 @@ pub fn search_apps(query: &str, limit: usize) -> Vec<SearchHit> {
     if tokens.is_empty() {
         return Vec::new();
     }
+    let joined = tokens.join(" ");
     let guard = match index_lock().lock() {
         Ok(g) => g,
         Err(_) => return Vec::new(),
     };
     let mut scored: Vec<(u8, usize, &IndexedApp)> = Vec::new();
     for app in guard.iter() {
-        if !tokens.iter().all(|t| app.name_lower.contains(t)) {
+        let Some(rank) = app_match_rank(app, &tokens, &joined) else {
             continue;
-        }
-        let rank = if app.name_lower == tokens.join(" ") {
-            0
-        } else if app.name_lower.starts_with(&tokens[0]) {
-            1
-        } else {
-            2
         };
         scored.push((rank, app.name.len(), app));
     }
@@ -264,8 +347,37 @@ fn skip_dir(name: &str) -> bool {
             | "build"
             | "users"
             | ".next"
+            | ".nuxt"
+            | ".svelte-kit"
+            | ".parcel-cache"
+            | ".turbo"
             | ".idea"
             | ".vscode"
+            | ".trae"
+            | ".trae-cn"
+            | ".gradle"
+            | ".m2"
+            | ".nuget"
+            | ".docker"
+            | ".pnpm-store"
+            | ".yarn"
+            | ".bun"
+            | ".deno"
+            | ".terraform"
+            | ".pytest_cache"
+            | ".mypy_cache"
+            | ".ruff_cache"
+            | "obj"
+            | "vendor"
+            | "site-packages"
+            | "bower_components"
+            | "miniconda3"
+            | "anaconda3"
+            | "miniforge3"
+            | "$winreagent"
+            | "config.msi"
+            | "perflogs"
+            | "msocache"
     )
 }
 
@@ -273,8 +385,94 @@ fn should_skip_dir(entry: &DirEntry) -> bool {
     if entry.depth() == 0 {
         return false;
     }
-    let name = entry.file_name().to_string_lossy().to_lowercase();
-    skip_dir(&name)
+    let raw = entry.file_name().to_string_lossy().to_string();
+    let lower = raw.to_lowercase();
+    if lower.starts_with('.') || lower.starts_with('$') || skip_dir(&lower) {
+        return true;
+    }
+    use std::os::windows::fs::MetadataExt;
+    const FILE_ATTRIBUTE_HIDDEN: u32 = 0x2;
+    const FILE_ATTRIBUTE_SYSTEM: u32 = 0x4;
+    if let Ok(meta) = entry.metadata() {
+        if meta.file_attributes() & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM) != 0 {
+            return true;
+        }
+    }
+    false
+}
+
+/// Binary/archival extensions that are not worth reading as text for content search.
+fn skip_content_ext(name: &str) -> bool {
+    let ext = Path::new(name)
+        .extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    matches!(
+        ext.as_str(),
+        "png"
+            | "jpg"
+            | "jpeg"
+            | "gif"
+            | "bmp"
+            | "webp"
+            | "ico"
+            | "tif"
+            | "tiff"
+            | "psd"
+            | "mp3"
+            | "wav"
+            | "flac"
+            | "aac"
+            | "ogg"
+            | "m4a"
+            | "mp4"
+            | "mkv"
+            | "avi"
+            | "mov"
+            | "wmv"
+            | "webm"
+            | "zip"
+            | "rar"
+            | "7z"
+            | "tar"
+            | "gz"
+            | "bz2"
+            | "xz"
+            | "iso"
+            | "exe"
+            | "dll"
+            | "sys"
+            | "msi"
+            | "cab"
+            | "bin"
+            | "obj"
+            | "o"
+            | "a"
+            | "lib"
+            | "so"
+            | "dylib"
+            | "class"
+            | "jar"
+            | "war"
+            | "woff"
+            | "woff2"
+            | "ttf"
+            | "otf"
+            | "eot"
+            | "pdf"
+            | "doc"
+            | "docx"
+            | "xls"
+            | "xlsx"
+            | "ppt"
+            | "pptx"
+            | "db"
+            | "sqlite"
+            | "sqlite3"
+            | "lnk"
+            | "url"
+            | "appref-ms"
+    )
 }
 
 fn should_skip_file(entry: &DirEntry) -> bool {
@@ -337,7 +535,12 @@ fn content_match(path: &Path, tokens: &[String]) -> Option<Option<String>> {
     if meta.len() > MAX_CONTENT_BYTES * 4 {
         return None;
     }
-    let bytes = fs::read(path).ok()?;
+    let mut bytes = Vec::with_capacity(MAX_CONTENT_BYTES as usize + 2);
+    fs::File::open(path)
+        .ok()?
+        .take(MAX_CONTENT_BYTES + 2)
+        .read_to_end(&mut bytes)
+        .ok()?;
     let take = bytes.len().min(MAX_CONTENT_BYTES as usize);
     let text = decode_text(&bytes[..take])?;
     let lower = text.to_lowercase();
@@ -449,7 +652,7 @@ pub fn spawn_file_search(
                             matched: "name".into(),
                             snippet: None,
                         })
-                    } else if include_content {
+                    } else if include_content && !skip_content_ext(&name) {
                         content_match(path, &tokens).map(|snippet| SearchHit {
                             name,
                             path: path_string,
@@ -549,7 +752,42 @@ mod tests {
     fn skip_list_works() {
         assert!(skip_dir("node_modules"));
         assert!(skip_dir("Windows"));
+        assert!(skip_dir(".git"));
+        assert!(skip_dir("obj"));
+        assert!(skip_dir("site-packages"));
         assert!(!skip_dir("Documents"));
+        assert!(skip_content_ext("photo.png"));
+        assert!(skip_content_ext("archive.zip"));
+        assert!(!skip_content_ext("notes.txt"));
+        assert!(!skip_content_ext("README.md"));
+    }
+
+    #[test]
+    fn app_alias_matching() {
+        let app = IndexedApp {
+            name_lower: "记事本".into(),
+            name: "记事本".into(),
+            path: "shell:AppsFolder\\Microsoft.WindowsNotepad_8wekyb3d8bbwe!App".into(),
+            aliases: vec!["notepad".into()],
+        };
+        let tokens = vec!["notepad".to_string()];
+        assert_eq!(app_match_rank(&app, &tokens, "notepad"), Some(3));
+        let tokens = vec!["记事".to_string()];
+        assert_eq!(app_match_rank(&app, &tokens, "记事"), Some(1));
+        let tokens = vec!["记事本".to_string()];
+        assert_eq!(app_match_rank(&app, &tokens, "记事本"), Some(0));
+        let tokens = vec!["不存在".to_string()];
+        assert_eq!(app_match_rank(&app, &tokens, "不存在"), None);
+    }
+
+    #[test]
+    fn appid_aliases() {
+        let a = alias_from_appid("com.electron.Feishu", false);
+        assert!(a.contains(&"feishu".to_string()));
+        let b = alias_from_appid("Microsoft.WindowsNotepad_8wekyb3d8bbwe!App", false);
+        assert!(b.iter().any(|s| s.contains("notepad")));
+        let c = alias_from_appid("{7C5A40EF-A0FB-4BFC-874A-C0F2E0B9FA8E}\\Battle.net\\Battle.net Launcher.exe", false);
+        assert!(c.contains(&"battle.net launcher".to_string()));
     }
 
     #[test]

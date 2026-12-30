@@ -1,9 +1,9 @@
 # RecluseDock 开发交接文档
 
-> 交接时间：2026-12-30 17:48（Asia/Shanghai）  
+> 交接时间：2026-12-30 17:58（Asia/Shanghai）  
 > 项目目录：`D:\A-Zhao\Recluse\RecluseDock`  
 > 目标 ID：`goal-2360683a-bb43-409f-9874-1fc4019f1257`（已按用户要求暂停，phase = paused，revision 8）  
-> 本节点：**P0 已完成；P1 第 1 项「形态 B 顶部栏 + 通知中心」、第 5 项「控制中心真实能力」与第 6 项「设置补齐」已完成并验证。**
+> 本节点：**P0 已完成；P1 第 1 项「形态 B 顶部栏 + 通知中心」、第 5 项「控制中心真实能力」、第 6 项「设置补齐」与第 7 项「搜索增强」已完成并验证。**
 
 ---
 
@@ -12,8 +12,8 @@
 1. 项目是 **Rust + Tauri 2 + WebView2** 的 Windows 11 仿 HarmonyOS Dock，代码全部在 `D:\A-Zhao\Recluse\RecluseDock`，**目前没有 git 仓库、README、release 构建或安装包**。
 2. 当前可执行文件：[reclusedock.exe](D:/A-Zhao/Recluse/RecluseDock/src-tauri/target/debug/reclusedock.exe)（**debug 构建**，前端资源编译时嵌入二进制，改 `ui/` 后必须重新 `cargo build`）。
 3. 应用当前**未运行**；原生 Windows 任务栏**已恢复可见**；接管日志已删除；用户配置已重置为首次运行状态（见第 10 节）。
-4. 已实现并验证：底部栏与胶囊形态、开始按钮唤起原生开始菜单、自绘搜索（应用/文件名/文本内容）、九宫格抽屉、固定项启动/切换/最小化/运行圆点、日历、深浅主题、**DWM 实时悬停预览**、**Windows 11 托盘镜像（可见图标 + 溢出区 + 左键/右键转发）**、**形态 B 顶部栏 + 通知中心（WinRT UserNotificationListener）**、**控制中心真实能力（Core Audio 音量/静音/麦克风/音频输入输出切换、WLAN API Wi‑Fi 扫描/连接/断开、WinRT 蓝牙开关与已配对设备）**、**设置补齐（图标名称标签、自动隐藏、全屏时隐藏，以及 `search_roots`/`clock_seconds`/`show_running_dot` 联通）**、任务栏接管与恢复、自启动注册、托盘菜单、单实例。
-5. 尚未开始：P1 第 7 项「搜索增强」与第 8 项「托盘镜像精修」；通知中心清空按钮与权限拒绝场景未实测；Wi‑Fi 新网络密码连接与蓝牙开关未做破坏性实测。
+4. 已实现并验证：底部栏与胶囊形态、开始按钮唤起原生开始菜单、自绘搜索（应用/文件名/文本内容）、九宫格抽屉、固定项启动/切换/最小化/运行圆点、日历、深浅主题、**DWM 实时悬停预览**、**Windows 11 托盘镜像（可见图标 + 溢出区 + 左键/右键转发）**、**形态 B 顶部栏 + 通知中心（WinRT UserNotificationListener）**、**控制中心真实能力（Core Audio 音量/静音/麦克风/音频输入输出切换、WLAN API Wi‑Fi 扫描/连接/断开、WinRT 蓝牙开关与已配对设备）**、**设置补齐（图标名称标签、自动隐藏、全屏时隐藏，以及 `search_roots`/`clock_seconds`/`show_running_dot` 联通）**、**搜索增强（Store 应用启动与图标提取、`.lnk`/AUMID 别名匹配、文件搜索排除优化）**、任务栏接管与恢复、自启动注册、托盘菜单、单实例。
+5. 尚未开始：P1 第 8 项「托盘镜像精修」；通知中心清空按钮与权限拒绝场景未实测；Wi‑Fi 新网络密码连接与蓝牙开关未做破坏性实测；Office/PDF 内容解析未实现（可选后需求）。
 6. 工程化基线已完成：README、git 基线提交（`c6b0b89`）、`cargo build` 0 warning、`cargo test --lib` 4/4、`smoke-m1.mjs` 15/15。后续优先级见第 8 节。
 
 ---
@@ -123,10 +123,10 @@ cd D:\A-Zhao\Recluse\RecluseDock
 | 配置与数据隔离 | ✅ | `config.rs`：版本化 JSON、原子写、`.bak`；数据目录 `...\RecluseDock\Harmony` |
 | DPI 适配 | ✅ | 前端以 `window.devicePixelRatio` 为准并传给 `set_surface(..., scale)`；解决了 110% 缩放下栏高少 6px |
 | 开始按钮 | ✅ | `win32::open_start_menu()` 发送 Win 键；**尚需实机手测原生开始菜单正常弹出** |
-| 自绘搜索 | ✅ 基本可用 | 应用索引（开始菜单扫描 + `Get-StartApps` 补 Win11 商店应用）、文件名搜索、文本内容搜索；流式事件、取消、↑↓/Enter/Esc、IME 组合态 |
+| 自绘搜索 | ✅ | 应用索引（开始菜单扫描 + `Get-StartApps` 补 Win11 商店应用）、`.lnk` 目标与 AUMID 别名匹配、Store 应用图标 PIDL 提取与 `.lnk` 目标图标回退、文件名/文本内容搜索、隐藏/系统目录与二进制扩展跳过；流式事件、取消、↑↓/Enter/Esc、IME 组合态 |
 | 文件内容搜索 | ✅（有边界） | 按根目录并发扫描；文本前 512KB；文件 <2MB；UTF-8/UTF-16LE BOM；**默认仅 Desktop/Documents/Downloads**，可在设置里添加额外目录 |
 | 九宫格抽屉 | ✅ 主流程已验证 | 添加、固定到 Dock、从抽屉固定/移除、拖拽排序、拖到 Dock 固定；空态 UI 已改为 HarmonyOS 应用中心图标 |
-| Dock 固定项 | ✅ 主流程 | 图标提取、启动/激活/最小化、运行/前台圆点、拖拽排序、`.lnk` 解析 exe；Store 应用启动尚未实机验证 |
+| Dock 固定项 | ✅ 主流程 | 图标提取、启动/激活/最小化、运行/前台圆点、拖拽排序、`.lnk` 解析 exe；Store 应用 `shell:AppsFolder` 启动已实测（计算器），`click_entry` 也支持 shell 应用路径 |
 | 悬停放大 | ✅ | `hover_zoom` 已接入 CSS 变量 `--hover-scale` |
 | **DWM 实时预览** | ✅ 本轮完成 | 原生宿主窗口 + `DwmRegisterThumbnail`；300ms 延迟；保持/自动隐藏；点击激活源窗口；设置项已补 |
 | **系统托盘镜像** | 🟡 主流程可用，有已知限制 | UIA 枚举可见/隐藏托盘图标，PrintWindow 截真实像素，左键/右键转发，接管时也能抓取；详见第 4、7 节 |
@@ -387,6 +387,28 @@ cd D:\A-Zhao\Recluse\RecluseDock
 - `hide_in_fullscreen`：用临时全屏 WinForms 窗口（覆盖 2560×1440 显示器、强制前台）测试，全屏期间 Dock 隐藏、关闭后恢复可见；`hide_in_fullscreen` 比较条件曾误用设置项而非 `fullscreen_hidden` 导致不生效，已修复并复测通过。
 - `search_roots` 写入/清空、`clock_seconds`（时钟显示 `HH:MM:SS`）、`show_running_dot`（运行中 Edge 固定项 `running foreground` 类随开关增减）均实测联通；测试用固定项/临时设置已清理，配置恢复干净默认。
 
+### 4.7 搜索增强（P1 第 7 项，2026-12-30 17:48–17:58）
+
+**后端**
+- `search.rs` 应用索引 `IndexedApp` 新增 `aliases`：
+  - `Get-StartApps`：从 AppID 提取别名（路径型取 exe stem；`{GUID}\path\app.exe` 取尾部 exe stem；AUMID 取 `!`/`_` 前的末段，如 `com.electron.Feishu` → `feishu`、`Microsoft.WindowsCalculator_...!App` → `windowscalculator`）；
+  - 开始菜单 `.lnk`：`win32::resolve_shortcut` 解析目标 exe stem 作为别名；同名条目与已有应用合并别名（不再直接丢弃）；`.exe/.bat/.cmd/.appref-ms` 也加入 stem 别名。
+  - `search_apps` 使用 `app_match_rank`：名称精确 0 / 前缀 1 / 包含 2 / 别名匹配 3。
+- `win32.rs` 图标提取回退：`icon_data_url_inner` 先尝试 `SHGetFileInfoW`；失败且为 `shell:AppsFolder\...` 时用 `SHParseDisplayName` 解析 PIDL + `SHGFI_PIDL` 提取真实 Store 应用图标（`CoTaskMemFree` 释放）；`.lnk` 图标失败时回退解析目标 exe 图标。`Cargo.toml` windows-sys 新增 `Win32_UI_Shell_Common`、`Win32_System_Com`。
+- `commands.rs`：`click_entry` / `click_entry_inner` 支持 `shell:AppsFolder\...` 路径（跳过本地文件存在检查，走 `open_apps_folder`）；`open_result` 原有 shell 路径启动保留。
+- 文件搜索优化：
+  - `should_skip_dir` 跳过 `.`/`$` 前缀目录、隐藏/系统属性目录，并扩充缓存/构建/包管理目录名单（`obj`、`vendor`、`site-packages`、`.gradle`、`.m2`、`.nuget`、`.pnpm-store`、`.yarn`、`.bun`、`.deno`、`$winreagent` 等）；
+  - `skip_content_ext` 跳过图片/音视频/压缩包/可执行/Office/PDF/数据库/快捷方式等二进制扩展的内容读取；
+  - `content_match` 改为最多读取 512KB+2 字节（`File::take`），不再整文件读入。
+
+**验证（2026-12-30 17:50–17:58）**
+- `cargo build --features tauri/custom-protocol` 0 warning；`cargo test --lib` 6/6（新增 `app_alias_matching`、`appid_aliases`，扩展 `skip_list_works`）；`smoke-m1.mjs` 15/15。
+- Store 应用图标：`get_icon("shell:AppsFolder\\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App")` 返回 PNG data URL（1738 字符），搜索面板“计算器”结果渲染为真实图标 `<img>`（naturalWidth=32）。
+- `.lnk` 图标：`get_icon` 读取开始菜单 `飞书.lnk` 返回 data URL（1542 字符）。
+- 别名匹配：`search_apps("feishu")` → 飞书；`search_apps("notepad")` → Notepad++、记事本；`search_apps("calculator")` → 计算器；`search_apps("store")` → Microsoft Store；`search_apps("记事本")` 仍命中记事本。
+- Store 应用启动：`open_result("shell:AppsFolder\\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App")` 返回 launched，`CalculatorApp` 进程启动并出现可见 `ApplicationFrameWindow` 窗口“计算器”；测试后已关闭计算器进程。
+- 未实现（可选后需求）：Office/PDF 内容解析；Wi‑Fi/蓝牙等未涉及。
+
 ---
 
 ## 5. 已验证 / 未验证清单
@@ -417,8 +439,9 @@ cd D:\A-Zhao\Recluse\RecluseDock
 - 多显示器托盘、多显示器任务栏接管未做。
 - 开始按钮实机唤起原生开始菜单未在自动化中验证；此前只验证了 `open_start` 命令存在和发送 Win 键逻辑。
 - 自启动注册表写入后的实际重启登录未验证。
-- 拖拽文件添加、Store 应用（`shell:AppsFolder`）实际启动、`.lnk` 解析真实路径、中文 IME 搜索选词均未本轮重测。
+- 拖拽文件添加、中文 IME 搜索选词未本轮重测；Store 应用（`shell:AppsFolder`）实际启动与 `.lnk` 解析已在搜索增强阶段实测（见 4.7）。
 - 通知中心 `clear_notifications` 与权限拒绝场景未实测；控制中心 Wi‑Fi 实际连接/断开与蓝牙开关切换未做破坏性实测。
+- 搜索增强：Office/PDF 内容解析未实现；Store 应用图标 PIDL 提取依赖 `shell:AppsFolder` 解析，个别未注册/损坏的 AUMID 仍回退字母图标；搜索别名为前缀/包含匹配，未做拼音或模糊纠错。
 
 ---
 
@@ -428,7 +451,7 @@ cd D:\A-Zhao\Recluse\RecluseDock
 2. **DPI**：本机物理 2560×1440、work_bottom=1392、`devicePixelRatio=1.1`，而 Tauri `scale_factor()`/`GetDpiForWindow()` 可能返回 1.0；所以前端把 `devicePixelRatio` 传给 `set_surface(..., scale)`，后端据此计算物理尺寸/位置；托盘/预览也用同一 scale。
 3. **窗口模式**：Dock 窗口 `WS_EX_NOACTIVATE`；只有搜索输入时 `begin_interaction()` 临时激活并记录上一个外部窗口，`end_interaction()` 在仍拥有前台时恢复。预览宿主和托盘 UIA 操作不要干扰这个流程（托盘面板 blur 已例外处理）。
 4. **面板**：单窗口内向上/向下扩展。`PANEL_HEIGHT/WIDTH` 固定：search 430/700、drawer 560/940、calendar 470/372、settings 650/680、control 430/640、**tray 360/420**。`applyFit` 根据 `#bar` 宽度/面板宽度设置 `set_surface`；全宽时宽度=显示器逻辑宽，胶囊时按内容宽度。
-5. **搜索**：应用索引后台 warm-up（PowerShell `Get-StartApps` + 开始菜单扫描）；文件搜索 `spawn_file_search` 按根目录线程并发 + mpsc 聚合 + 批量 `search-progress` 事件；`MAX_RESULTS=80`、`MAX_CONTENT_BYTES=512KB`、`SEARCH_TIME_LIMIT=12s`；默认 roots = Desktop/Documents/Downloads（额外 roots 优先）；跳过 appdata 自身目录、系统大目录、node_modules/.git/target 等；无 PDF/docx 解析。
+5. **搜索**：应用索引后台 warm-up（PowerShell `Get-StartApps` + 开始菜单扫描，`.lnk` 目标与 AUMID 别名匹配）；文件搜索 `spawn_file_search` 按根目录线程并发 + mpsc 聚合 + 批量 `search-progress` 事件；`MAX_RESULTS=80`、`MAX_CONTENT_BYTES=512KB`、`SEARCH_TIME_LIMIT=12s`；默认 roots = Desktop/Documents/Downloads（额外 roots 优先）；跳过 appdata 自身目录、系统大目录、隐藏/系统属性目录、二进制扩展（图片/音视频/压缩包/Office/PDF 等）；无 PDF/docx 解析。
 6. **任务栏接管**：`ABS_AUTOHIDE` + 隐藏 `Shell_TrayWnd`/`Shell_SecondaryTrayWnd`；journal 记录 `original_state`；后台 800ms enforce，`system_menu_open()`（StartMenuExperienceHost/SearchHost/SearchApp/ShellExperienceHost/TextInputHost 在前台）时跳过，避免打断原生开始菜单/搜索。**只操控主显示器任务栏**。`--restore-shell` 可跨进程强制恢复。
 7. **锁顺序**：`taskbar` 的 `PRESENT_LOCK` 保护任务栏可见性；`enforce_if` 在锁内读 config（PRESENT_LOCK → config lock）。`update_settings` 先释放 config lock 再调 `taskbar::enable_takeover/restore`；不要在持有 config lock 时调 `capture_taskbar`（保持锁顺序）；预览的 `PreviewCtl` 锁与任务栏锁独立。
 8. **API 参数**：Tauri 命令 JS 用 camelCase，Rust 用 snake_case（`anchorX` → `anchor_x`、`requestId` → `request_id`、`probeHidden` → `probe_hidden`、`itemLeft` → `item_left` 等）。
@@ -518,8 +541,9 @@ cd D:\A-Zhao\Recluse\RecluseDock
    - 新增 `visibility.rs` 统一管理托盘隐藏/自动隐藏/全屏隐藏/交互锁定；前端补齐 `show_labels` 标签与动态栏高、三个设置开关、`set_dock_lock` 同步。
    - 已实测 `show_labels`、`auto_hide`、`hide_in_fullscreen`，并验证 `search_roots`、`clock_seconds`、`show_running_dot` 前后端联通。
    - 遗留：自动隐藏锁定不覆盖所有输入场景；全屏检测仅前台窗口、未做多显示器验证。
-7. **搜索增强**
-   - Store 应用启动验证（`explorer.exe "shell:AppsFolder\..."`）；`.lnk` 匹配；应用图标 fallback；文件搜索排除项优化；可选 Office/PDF 内容解析（后需求）。
+7. **搜索增强** — ✅ 已完成（见 4.7）
+   - Store 应用 `shell:AppsFolder` 启动已实测；`.lnk` 目标与 AUMID 别名匹配；Store 应用 PIDL 图标与 `.lnk` 目标图标回退；文件搜索跳过隐藏/系统目录与二进制扩展，内容读取限制为 512KB。
+   - 遗留：Office/PDF 内容解析未实现（可选后需求）；`click_entry` 已兼容 shell 应用路径但 UI 仍无固定 Store 应用的入口。
 8. **托盘镜像精修**
    - 降低抓取闪烁/后台显示；右键在接管下的可靠性；隐藏图标逐个测试；多显示器支持（或明确限制）。
 

@@ -15,6 +15,7 @@ use windows_sys::Win32::Graphics::Gdi::{
     MonitorFromPoint, MonitorFromWindow, ReleaseDC, BITMAP, BITMAPINFO, BITMAPINFOHEADER, BI_RGB,
     DIB_RGB_COLORS, HMONITOR, MONITORINFO, MONITOR_DEFAULTTONEAREST, MONITOR_DEFAULTTOPRIMARY,
 };
+use windows_sys::Win32::System::Com::CoTaskMemFree;
 use windows_sys::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
 use windows_sys::Win32::System::Threading::{
     AttachThreadInput, GetCurrentProcessId, GetCurrentThreadId, OpenProcess,
@@ -25,8 +26,10 @@ use windows_sys::Win32::UI::HiDpi::GetDpiForWindow;
 use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
     SendInput, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBDINPUT, KEYEVENTF_KEYUP, VK_LWIN,
 };
+use windows_sys::Win32::UI::Shell::Common::ITEMIDLIST;
 use windows_sys::Win32::UI::Shell::{
-    SHGetFileInfoW, SHFILEINFOW, SHGFI_ICON, SHGFI_LARGEICON, ShellExecuteW,
+    SHGetFileInfoW, SHParseDisplayName, SHFILEINFOW, SHGFI_ICON, SHGFI_LARGEICON, SHGFI_PIDL,
+    ShellExecuteW,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
     BringWindowToTop, DestroyIcon, EnumWindows, GetClassNameW, GetCursorPos,
@@ -704,17 +707,34 @@ pub fn icon_data_url(path: &str) -> Option<String> {
     }
 }
 
-fn icon_data_url_inner(path: &str) -> Option<String> {
+fn icon_from_pidl(pidl: *const ITEMIDLIST) -> Option<String> {
     unsafe {
-        let wide_path = wide(path);
         let mut info: SHFILEINFOW = zeroed();
-        let flags = SHGFI_ICON | SHGFI_LARGEICON;
+        let ok = SHGetFileInfoW(
+            pidl as *const u16,
+            0,
+            &mut info,
+            size_of::<SHFILEINFOW>() as u32,
+            SHGFI_PIDL | SHGFI_ICON | SHGFI_LARGEICON,
+        );
+        if ok == 0 || info.hIcon.is_null() {
+            return None;
+        }
+        let result = hicon_to_png_data_url(info.hIcon);
+        DestroyIcon(info.hIcon);
+        result
+    }
+}
+
+fn icon_from_path_wide(wide_path: &[u16]) -> Option<String> {
+    unsafe {
+        let mut info: SHFILEINFOW = zeroed();
         let ok = SHGetFileInfoW(
             wide_path.as_ptr(),
             0,
             &mut info,
             size_of::<SHFILEINFOW>() as u32,
-            flags,
+            SHGFI_ICON | SHGFI_LARGEICON,
         );
         #[cfg(debug_assertions)]
         eprintln!("[icon] SHGetFileInfoW ok={ok} hIcon={:?}", info.hIcon);
@@ -725,6 +745,46 @@ fn icon_data_url_inner(path: &str) -> Option<String> {
         DestroyIcon(info.hIcon);
         result
     }
+}
+
+fn icon_data_url_inner(path: &str) -> Option<String> {
+    let wide_path = wide(path);
+    if let Some(result) = icon_from_path_wide(&wide_path) {
+        return Some(result);
+    }
+    // Store / shell-registered apps have no filesystem path; resolve the
+    // `shell:AppsFolder\<AppID>` parsing name to a PIDL and ask the shell for
+    // its icon instead of falling back to a letter tile.
+    if path.to_lowercase().starts_with("shell:appsfolder\\") {
+        unsafe {
+            let mut pidl: *mut ITEMIDLIST = std::ptr::null_mut();
+            let hr = SHParseDisplayName(
+                wide_path.as_ptr(),
+                std::ptr::null_mut(),
+                &mut pidl,
+                0,
+                std::ptr::null_mut(),
+            );
+            if hr >= 0 && !pidl.is_null() {
+                let result = icon_from_pidl(pidl);
+                CoTaskMemFree(pidl as *const c_void);
+                if result.is_some() {
+                    return result;
+                }
+            }
+        }
+    }
+    // Shortcut whose own icon is missing: fall back to the target's icon.
+    if path.to_lowercase().ends_with(".lnk") {
+        if let Some(target) = resolve_shortcut(path) {
+            if !target.eq_ignore_ascii_case(path) && std::path::Path::new(&target).exists() {
+                if let Some(result) = icon_from_path_wide(&wide(&target)) {
+                    return Some(result);
+                }
+            }
+        }
+    }
+    None
 }
 
 pub fn is_foreground(hwnd: i64) -> bool {

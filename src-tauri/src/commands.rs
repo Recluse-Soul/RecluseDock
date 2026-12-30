@@ -541,7 +541,17 @@ pub async fn reorder_entries(
     Ok(cfg)
 }
 
+fn is_shell_app_path(path: &str) -> bool {
+    path.trim().to_lowercase().starts_with("shell:appsfolder\\")
+}
+
 fn click_entry_inner(entry: &Entry) -> (String, String) {
+    if is_shell_app_path(&entry.path) {
+        return match win32::open_apps_folder(&entry.path) {
+            Ok(()) => ("launched".into(), String::new()),
+            Err(e) => ("failed".into(), e),
+        };
+    }
     if entry.kind == "app" {
         if let Some(exe) = entry.exe.as_deref() {
             let wins = win32::list_windows();
@@ -591,7 +601,7 @@ pub async fn click_entry(
         list.iter().find(|e| e.id == id).cloned()
     }
     .ok_or("入口不存在")?;
-    if !Path::new(&entry.path).exists() {
+    if !is_shell_app_path(&entry.path) && !Path::new(&entry.path).exists() {
         return Ok(ClickResult {
             action: "missing".into(),
             message: format!("路径不存在：{}", entry.path),
