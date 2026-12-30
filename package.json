@@ -1,0 +1,14 @@
+{
+  "name": "reclusedock",
+  "private": true,
+  "version": "0.1.0",
+  "description": "HarmonyOS-style dock and taskbar for Windows 11",
+  "scripts": {
+    "tauri": "tauri",
+    "dev": "tauri dev",
+    "build": "tauri build --no-bundle"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1"
+  }
+}

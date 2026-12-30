@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <title>RecluseDock</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body data-theme="light">
+    <div id="stage">
+      <div id="panel-zone" class="panel-zone">
+        <div id="panel" class="panel glass" role="dialog" hidden></div>
+      </div>
+      <div id="bar-row" class="bar-row">
+        <div id="bar" class="bar glass">
+          <div class="bar-left">
+            <button id="start-btn" class="orb-btn no-drag" data-act="start" title="开始">
+              <span class="orb-glyph"></span>
+            </button>
+            <div id="search-pill" class="search-pill">
+              <span class="search-glyph"></span>
+              <span class="search-placeholder">搜索</span>
+              <input
+                id="search-input"
+                type="text"
+                spellcheck="false"
+                autocomplete="off"
+                autocapitalize="off"
+                aria-label="搜索应用、文件与文件内容"
+              />
+              <button id="search-clear" class="search-clear no-drag" data-act="search-clear" title="清空" hidden></button>
+            </div>
+          </div>
+          <div class="bar-center">
+            <div id="dock" class="dock"></div>
+          </div>
+          <div class="bar-right">
+            <div id="tray-mirror" class="tray-mirror" hidden></div>
+            <button id="clock-btn" class="clock-btn no-drag" data-act="calendar-toggle" title="时间和日历">
+              <span class="clock-time">--:--</span>
+              <span class="clock-date"></span>
+            </button>
+            <button id="control-btn" class="round-btn no-drag" data-act="control-toggle" title="控制中心"></button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div id="toast" class="toast" role="status"></div>
+    <script src="app.js"></script>
+  </body>
+</html>
