@@ -194,6 +194,33 @@ fn wait_for_buttons(
     }
 }
 
+/// Wait until the overflow flyout has laid out all hidden buttons and their
+/// rectangles stop moving (the flyout slides in and fills its grid over a few
+/// frames). Using a partial list made clicks on later icons fail with
+/// "hidden tray icons changed".
+fn wait_for_overflow_buttons(
+    uia: &IUIAutomation,
+    hwnd: HWND,
+    timeout: Duration,
+) -> Result<Vec<Button>, String> {
+    let start = std::time::Instant::now();
+    let mut signature: Vec<(i32, i32, i32, i32)> = Vec::new();
+    loop {
+        std::thread::sleep(Duration::from_millis(90));
+        let buttons = collect_buttons(uia, hwnd)?;
+        let sig: Vec<(i32, i32, i32, i32)> = buttons
+            .iter()
+            .filter(|b| is_hidden_icon(b))
+            .map(|b| (b.rect.left, b.rect.top, b.rect.right, b.rect.bottom))
+            .collect();
+        let stable = !sig.is_empty() && sig == signature;
+        if stable || start.elapsed() >= timeout {
+            return Ok(buttons);
+        }
+        signature = sig;
+    }
+}
+
 fn visible_top_windows() -> HashSet<isize> {
     unsafe extern "system" fn collect(hwnd: HWND, lparam: LPARAM) -> BOOL {
         let set = &mut *(lparam as *mut HashSet<isize>);
@@ -220,7 +247,7 @@ fn visible_top_windows() -> HashSet<isize> {
 fn wait_for_context_menu_close(before: &HashSet<isize>) {
     let mut menu_hwnds: Vec<isize> = Vec::new();
     let start = std::time::Instant::now();
-    while start.elapsed() < Duration::from_millis(800) {
+    while start.elapsed() < Duration::from_millis(1500) {
         menu_hwnds = visible_top_windows()
             .into_iter()
             .filter(|h| !before.contains(h))
@@ -281,7 +308,7 @@ fn is_hidden_icon(b: &Button) -> bool {
     b.name.trim() != "RecluseDock"
 }
 
-fn capture_window(hwnd: HWND) -> Option<RgbaImage> {
+fn capture_window(hwnd: HWND) -> Option<(RgbaImage, RECT)> {
     let rect = window_rect(hwnd)?;
     let w = rect.right - rect.left;
     let h = rect.bottom - rect.top;
@@ -351,7 +378,9 @@ fn capture_window(hwnd: HWND) -> Option<RgbaImage> {
                         rgba[di + 3] = 255;
                     }
                 }
-                result = RgbaImage::from_raw(w as u32, h as u32, rgba);
+                if let Some(img) = RgbaImage::from_raw(w as u32, h as u32, rgba) {
+                    result = Some((img, rect));
+                }
             }
         }
         DeleteObject(bmp as HGDIOBJ);
@@ -532,24 +561,54 @@ fn probe_overflow_icons(uia: &IUIAutomation, expander: &Button) -> Option<Vec<Tr
     let Some(hwnd) = overflow else {
         return None;
     };
-    let buttons = match wait_for_buttons(uia, hwnd, Duration::from_millis(1000)) {
-        Ok(b) if !b.is_empty() => b,
-        _ => {
+    // The overflow flyout slides in and lays out its grid over a few frames;
+    // wait until the icon count and rectangles stop changing before capturing.
+    let settled = match wait_for_overflow_buttons(uia, hwnd, Duration::from_millis(1800)) {
+        Ok(b) => b,
+        Err(_) => {
             close_overflow_if_open(expander);
             return None;
         }
     };
-    // Let the flyout finish painting before grabbing its pixels.
-    std::thread::sleep(Duration::from_millis(120));
-    let img = capture_window(hwnd);
-    let Some(win) = window_rect(hwnd) else {
+    if !settled.iter().any(is_hidden_icon) {
         close_overflow_if_open(expander);
         return None;
-    };
-    let hidden: Vec<&Button> = buttons.iter().filter(|b| is_hidden_icon(b)).collect();
-    let icons = build_icons(img.as_ref(), &win, &hidden, true);
+    }
+    // Capture with fresh rectangles; retry if the flyout is still painting.
+    let mut icons: Vec<TrayIcon> = Vec::new();
+    for attempt in 0..3 {
+        if attempt > 0 {
+            std::thread::sleep(Duration::from_millis(140));
+        }
+        let Ok(buttons) = collect_buttons(uia, hwnd) else {
+            continue;
+        };
+        let hidden: Vec<&Button> = buttons.iter().filter(|b| is_hidden_icon(b)).collect();
+        if hidden.is_empty() {
+            continue;
+        }
+        let Some((img, win)) = capture_window(hwnd) else {
+            continue;
+        };
+        let built = build_icons(Some(&img), &win, &hidden, true);
+        let missing = built.iter().filter(|i| i.icon.is_empty()).count();
+        let prev_missing = icons.iter().filter(|i| i.icon.is_empty()).count();
+        if icons.is_empty()
+            || built.len() > icons.len()
+            || (built.len() == icons.len() && missing < prev_missing)
+        {
+            icons = built;
+        }
+        if !icons.is_empty() && icons.iter().all(|i| !i.icon.is_empty()) {
+            break;
+        }
+    }
     close_overflow_if_open(expander);
-    Some(icons)
+    if icons.is_empty() {
+        None
+    } else {
+        Some(icons)
+    }
 }
 
 /// Snapshot visible tray icons; optionally open the overflow flyout to refresh
@@ -566,10 +625,9 @@ pub fn snapshot(probe_hidden: bool, takeover: bool) -> Result<TraySnapshot, Stri
             let expander = buttons.iter().find(|b| is_expander(b));
             let has_overflow = expander.is_some();
             let visible: Vec<&Button> = buttons.iter().filter(|b| is_visible_icon(b)).collect();
-            let img = capture_window(tray);
-            let win = window_rect(tray);
-            let visible_icons = match &win {
-                Some(w) => build_icons(img.as_ref(), w, &visible, false),
+            let img_rect = capture_window(tray);
+            let visible_icons = match &img_rect {
+                Some((img, win)) => build_icons(Some(img), win, &visible, false),
                 None => build_icons(
                     None,
                     &RECT {
@@ -641,11 +699,9 @@ pub fn click(id: &str, button: &str, takeover: bool) -> Result<(), String> {
                 let target = find_by_id(id, false, &buttons)
                     .ok_or("托盘图标已变化，请刷新后重试")?;
                 if right {
-                    let before = takeover.then(visible_top_windows);
+                    let before = visible_top_windows();
                     show_context_menu(target)?;
-                    if let Some(before) = before {
-                        wait_for_context_menu_close(&before);
-                    }
+                    wait_for_context_menu_close(&before);
                     Ok(())
                 } else {
                     invoke_left(target)
@@ -669,23 +725,23 @@ pub fn click(id: &str, button: &str, takeover: bool) -> Result<(), String> {
                     }
                 }
                 let hwnd = overflow.ok_or("托盘溢出区没有打开")?;
-                let buttons = wait_for_buttons(uia, hwnd, Duration::from_millis(1000))?;
-                let target = find_by_id(id, true, &buttons)
-                    .ok_or("隐藏的托盘图标已变化，请刷新后重试")?;
-                if right {
-                    let before = takeover.then(visible_top_windows);
-                    show_context_menu(target)?;
-                    if let Some(before) = before {
+                let result = (|| -> Result<(), String> {
+                    let buttons = wait_for_overflow_buttons(uia, hwnd, Duration::from_millis(1800))?;
+                    let target = find_by_id(id, true, &buttons)
+                        .ok_or("隐藏的托盘图标已变化，请刷新后重试")?;
+                    if right {
+                        let before = visible_top_windows();
+                        show_context_menu(target)?;
                         wait_for_context_menu_close(&before);
-                        close_overflow_if_open(expander);
+                        Ok(())
+                    } else {
+                        let result = invoke_left(target);
+                        std::thread::sleep(Duration::from_millis(120));
+                        result
                     }
-                    Ok(())
-                } else {
-                    let result = invoke_left(target);
-                    std::thread::sleep(Duration::from_millis(120));
-                    close_overflow_if_open(expander);
-                    result
-                }
+                })();
+                close_overflow_if_open(expander);
+                result
             })
         } else {
             Err("未知的托盘图标".into())

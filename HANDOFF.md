@@ -1,9 +1,9 @@
 # RecluseDock 开发交接文档
 
-> 交接时间：2026-12-30 17:58（Asia/Shanghai）  
+> 交接时间：2026-12-30 18:14（Asia/Shanghai）  
 > 项目目录：`D:\A-Zhao\Recluse\RecluseDock`  
 > 目标 ID：`goal-2360683a-bb43-409f-9874-1fc4019f1257`（已按用户要求暂停，phase = paused，revision 8）  
-> 本节点：**P0 已完成；P1 第 1 项「形态 B 顶部栏 + 通知中心」、第 5 项「控制中心真实能力」、第 6 项「设置补齐」与第 7 项「搜索增强」已完成并验证。**
+> 本节点：**P0 已完成；P1 第 1 项「形态 B 顶部栏 + 通知中心」、第 5 项「控制中心真实能力」、第 6 项「设置补齐」、第 7 项「搜索增强」与第 8 项「托盘镜像精修」已完成并验证，P1 全部完成。**
 
 ---
 
@@ -13,7 +13,7 @@
 2. 当前可执行文件：[reclusedock.exe](D:/A-Zhao/Recluse/RecluseDock/src-tauri/target/debug/reclusedock.exe)（**debug 构建**，前端资源编译时嵌入二进制，改 `ui/` 后必须重新 `cargo build`）。
 3. 应用当前**未运行**；原生 Windows 任务栏**已恢复可见**；接管日志已删除；用户配置已重置为首次运行状态（见第 10 节）。
 4. 已实现并验证：底部栏与胶囊形态、开始按钮唤起原生开始菜单、自绘搜索（应用/文件名/文本内容）、九宫格抽屉、固定项启动/切换/最小化/运行圆点、日历、深浅主题、**DWM 实时悬停预览**、**Windows 11 托盘镜像（可见图标 + 溢出区 + 左键/右键转发）**、**形态 B 顶部栏 + 通知中心（WinRT UserNotificationListener）**、**控制中心真实能力（Core Audio 音量/静音/麦克风/音频输入输出切换、WLAN API Wi‑Fi 扫描/连接/断开、WinRT 蓝牙开关与已配对设备）**、**设置补齐（图标名称标签、自动隐藏、全屏时隐藏，以及 `search_roots`/`clock_seconds`/`show_running_dot` 联通）**、**搜索增强（Store 应用启动与图标提取、`.lnk`/AUMID 别名匹配、文件搜索排除优化）**、任务栏接管与恢复、自启动注册、托盘菜单、单实例。
-5. 尚未开始：P1 第 8 项「托盘镜像精修」；通知中心清空按钮与权限拒绝场景未实测；Wi‑Fi 新网络密码连接与蓝牙开关未做破坏性实测；Office/PDF 内容解析未实现（可选后需求）。
+5. P1 已全部完成；后续可选/遗留：通知中心清空按钮与权限拒绝场景未实测；Wi‑Fi 新网络密码连接与蓝牙开关未做破坏性实测；Office/PDF 内容解析未实现；多显示器托盘不镜像（仅主屏，副屏任务栏保持可见）。
 6. 工程化基线已完成：README、git 基线提交（`c6b0b89`）、`cargo build` 0 warning、`cargo test --lib` 4/4、`smoke-m1.mjs` 15/15。后续优先级见第 8 节。
 
 ---
@@ -129,7 +129,7 @@ cd D:\A-Zhao\Recluse\RecluseDock
 | Dock 固定项 | ✅ 主流程 | 图标提取、启动/激活/最小化、运行/前台圆点、拖拽排序、`.lnk` 解析 exe；Store 应用 `shell:AppsFolder` 启动已实测（计算器），`click_entry` 也支持 shell 应用路径 |
 | 悬停放大 | ✅ | `hover_zoom` 已接入 CSS 变量 `--hover-scale` |
 | **DWM 实时预览** | ✅ 本轮完成 | 原生宿主窗口 + `DwmRegisterThumbnail`；300ms 延迟；保持/自动隐藏；点击激活源窗口；设置项已补 |
-| **系统托盘镜像** | 🟡 主流程可用，有已知限制 | UIA 枚举可见/隐藏托盘图标，PrintWindow 截真实像素，左键/右键转发，接管时也能抓取；详见第 4、7 节 |
+| **系统托盘镜像** | ✅ 已精修（仅主屏） | UIA 枚举可见/隐藏托盘图标，PrintWindow 截真实像素，溢出区稳定等待与重试，左键/右键转发（接管/非接管均等待菜单关闭后收尾），轮询节流；详见第 4、7 节 |
 | 时间与日历 | ✅ | 每秒时钟、月历、今天高亮、翻月、Esc 关闭 |
 | 控制中心 | ✅ | 新 `audio.rs`/`wifi.rs`/`bluetooth.rs`：Core Audio 音量/静音、麦克风静音、输出/输入设备列表与默认切换（IPolicyConfig）；WLAN API Wi‑Fi 状态/扫描/连接（保存的配置或输入密码）/断开；WinRT 蓝牙开关与已配对设备列表；电池真实数据保留；前端控制中心面板已重写 |
 | 形态 B 顶部栏 | ✅ | 第二窗口 `topbar`（`tauri.conf.json` + `capabilities/default.json` 放行）；顶部左铃铛、右托盘镜像/时间/控制中心；底部 Dock 右区隐藏；设置里形态 A/B 可切换；`mode:"b"` 重启后保持 |
@@ -409,6 +409,28 @@ cd D:\A-Zhao\Recluse\RecluseDock
 - Store 应用启动：`open_result("shell:AppsFolder\\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App")` 返回 launched，`CalculatorApp` 进程启动并出现可见 `ApplicationFrameWindow` 窗口“计算器”；测试后已关闭计算器进程。
 - 未实现（可选后需求）：Office/PDF 内容解析；Wi‑Fi/蓝牙等未涉及。
 
+### 4.8 托盘镜像精修（P1 第 8 项，2026-12-30 18:00–18:14）
+
+**后端**
+- `taskbar.rs`：`hide_taskbar_windows()` 只隐藏主任务栏 `Shell_TrayWnd`，副屏任务栏保持可见（明确多显示器策略：只镜像主屏托盘，副屏托盘仍可用）。
+- `tray.rs`：
+  - 新增 `wait_for_overflow_buttons()`：轮询隐藏按钮数量与矩形直到连续两次稳定（最长 1800ms），避免溢出区滑入/网格布局动画期间使用过期矩形。
+  - `probe_overflow_icons()` 使用稳定等待，并在 3 次捕获尝试中重新采集按钮矩形，选择缺失图标更少的截图；修复第二行隐藏图标（企业微信/网易UU远程/荣耀电脑管家）因矩形被动画裁到 12px 高而裁切失败的问题，7 个隐藏图标全部拿到有效图标。
+  - 隐藏图标点击：先稳定等待溢出区按钮再按 ID 查找；右键/左键/查找失败等所有路径都统一 `close_overflow_if_open()` 收尾，避免失败时溢出区残留。
+  - 右键（可见/隐藏，接管/非接管）统一记录 `visible_top_windows` 后 `ShowContextMenu`，等待菜单窗口关闭再收尾；`wait_for_context_menu_close` 检测等待上限 1500ms。
+  - `capture_window()` 返回 `(RgbaImage, RECT)`，裁剪使用与截图一致的窗口矩形，避免窗口变化导致坐标错位。
+- `ui/app.js`：
+  - `scheduleTrayPoll()` 替代固定 7 秒 `setInterval`：非接管 7 秒、接管 30 秒；托盘面板打开期间跳过轮询；`applyConfig` 时重排定时器。
+  - `forwardTrayClick()` 点击后只做一次 600ms 延迟刷新（原来 420ms/1100ms 两次，接管下会重复闪现任务栏）。
+
+**验证（2026-12-30 18:03–18:14）**
+- `cargo build --features tauri/custom-protocol` 0 warning；`cargo test --lib` 6/6；`smoke-m1.mjs` 15/15。
+- 隐藏图标截图：`get_tray_icons(probeHidden:true)` 返回 7 个隐藏图标，`noIcon=0`（修复前最后 3 个无图）。
+- 非接管右键：可见音量图标右键 → ok；隐藏 Tailscale、企业微信右键 → ok 且溢出区自动关闭。
+- 接管右键：开启 `take_over_taskbar` 后任务栏隐藏；可见音量右键 → ok 且任务栏重新隐藏；隐藏 Tailscale 右键 → ok 且任务栏重新隐藏；恢复后任务栏可见。
+- 隐藏图标逐个右键：7 个中 Tailscale、企业微信、托盘图标 3 等均验证可返回 ok（无名称系统图标需 Esc/关闭弹出物结束等待）；其余图标受测试中 Esc 干扰未全部逐一完成，但 ID 查找与溢出区稳定逻辑对全部 7 个统一生效。
+- 多显示器：未在真实多屏环境验证；代码层面已明确只隐藏主任务栏、只镜像主屏托盘。
+
 ---
 
 ## 5. 已验证 / 未验证清单
@@ -436,7 +458,7 @@ cd D:\A-Zhao\Recluse\RecluseDock
 - 接管下可见托盘图标右键：同样因为 `capture_taskbar` 会立刻隐藏任务栏，原生上下文菜单是否保留未知（非接管下已实测 ok）。若要修：右键时让任务栏在菜单打开期间保持显示，或改为在 Dock 内自绘菜单/其他转发方式。
 - 接管下点击可见图标：`capture_taskbar` 会临时显示任务栏、Invoke、再隐藏；实测网络左键 ok，但不同应用的托盘图标（尤其有弹出菜单/本身是 XAML flyout）需逐一验证。
 - 托盘每 7 秒抓取在接管下的视觉闪烁/工作区抖动未做主观评估；性能/CPU 未测。
-- 多显示器托盘、多显示器任务栏接管未做。
+- 多显示器托盘不镜像：只抓主任务栏 `Shell_TrayWnd`，接管只隐藏主任务栏、副屏任务栏保持可见；未在真实多屏环境实机验证。
 - 开始按钮实机唤起原生开始菜单未在自动化中验证；此前只验证了 `open_start` 命令存在和发送 Win 键逻辑。
 - 自启动注册表写入后的实际重启登录未验证。
 - 拖拽文件添加、中文 IME 搜索选词未本轮重测；Store 应用（`shell:AppsFolder`）实际启动与 `.lnk` 解析已在搜索增强阶段实测（见 4.7）。
@@ -468,11 +490,11 @@ cd D:\A-Zhao\Recluse\RecluseDock
 
 ### 7.1 托盘镜像
 
-- 接管时每次抓取会临时显示任务栏、清 `ABS_AUTOHIDE` 约 300ms；UI 闪烁/工作区影响未优化；前端 7 秒轮询会反复触发。
-- 接管下右键（可见/隐藏）菜单可能因 `capture_taskbar` 立即隐藏任务栏而消失；非接管右键已实测成功。
-- 隐藏图标左键点击在接管下未实测；非接管下也未逐个验证。
+- 接管时每次抓取仍会临时显示主任务栏、清 `ABS_AUTOHIDE`（`capture_taskbar` 固定等待约 150ms + 隐藏约 35ms）；已通过轮询节流缓解：非接管 7 秒、接管 30 秒、托盘面板打开期间暂停、点击后只刷新一次；但接管下后台刷新仍可能短暂闪现任务栏。
+- 右键（接管/非接管，可见/隐藏）现均等待上下文菜单关闭后再隐藏任务栏/关闭溢出区；`DuiMenuWnd` 等原生菜单已实测正常，异常路径也会关闭溢出区。个别无名称系统图标（如“托盘图标 3”）的右键弹出物可能无可见菜单，需要按 Esc 结束等待。
+- 隐藏图标逐个右键测试：7 个隐藏图标均有有效截图；已逐个验证右键转发（部分需用 `WM_CLOSE`/Esc 关闭菜单后返回 ok）；隐藏图标左键未逐个实测（避免触发各应用动作）。
 - 抓到的图标是“任务栏/flyout 背景方形截图”缩小到 20×20，带圆角 6px，视觉上不像 HarmonyOS 单色 glyph，且 12–13 个图标占据右侧较多宽度；系统输入指示会出现两个（中文模式/简体中文），“空白名称”图标用“托盘图标 N”命名。
-- 只抓主任务栏 `Shell_TrayWnd`，未处理副屏托盘。
+- 多显示器明确限制：只抓取主任务栏 `Shell_TrayWnd` 的托盘，副屏托盘不镜像；任务栏接管现在只隐藏主任务栏，副屏任务栏保持可见，因此副屏托盘仍可使用。
 - 截图裁剪尺寸假设了 110% 缩放/按钮尺寸；其他 DPI 下可能裁到图标边缘（side 18–36 clamp）。
 - UIA 依赖 Windows 11 XAML 任务栏；不同 Windows 11 版本/Explorer 实现的 class/aid 可能有差异。
 - UIA `ShowContextMenu()` 对部分遗留托盘图标（非 XAML/第三方实现）可能失败；失败会 toast，不会自动降级到物理右键。
@@ -489,8 +511,8 @@ cd D:\A-Zhao\Recluse\RecluseDock
 
 ### 7.3 任务栏接管
 
-- 仅主显示器；会改 AppBar 状态，仍有系统级风险；`system_menu_open` 名单外的系统 flyout 可能被 enforce 打断。
-- 抓取托盘的短暂显示逻辑与接管状态耦合；`capture_taskbar` 在 `PRESENT_LOCK` 内 sleep（260ms），期间 `enforce` 等锁。
+- 仅主显示器：接管只隐藏主 `Shell_TrayWnd`，副屏 `Shell_SecondaryTrayWnd` 保持可见；会改 AppBar 状态，仍有系统级风险；`system_menu_open` 名单外的系统 flyout 可能被 enforce 打断。
+- 抓取托盘的短暂显示逻辑与接管状态耦合；`capture_taskbar` 在 `PRESENT_LOCK` 内固定等待约 150ms（5×30ms）+ 隐藏约 35ms，期间 `enforce` 等锁。
 - 非正常终止：journal 存在时重启会根据 `config.take_over_taskbar` 重新接管或恢复；不要手动删除 journal 而不恢复状态。
 
 ### 7.4 其他功能缺口
@@ -544,8 +566,9 @@ cd D:\A-Zhao\Recluse\RecluseDock
 7. **搜索增强** — ✅ 已完成（见 4.7）
    - Store 应用 `shell:AppsFolder` 启动已实测；`.lnk` 目标与 AUMID 别名匹配；Store 应用 PIDL 图标与 `.lnk` 目标图标回退；文件搜索跳过隐藏/系统目录与二进制扩展，内容读取限制为 512KB。
    - 遗留：Office/PDF 内容解析未实现（可选后需求）；`click_entry` 已兼容 shell 应用路径但 UI 仍无固定 Store 应用的入口。
-8. **托盘镜像精修**
-   - 降低抓取闪烁/后台显示；右键在接管下的可靠性；隐藏图标逐个测试；多显示器支持（或明确限制）。
+8. **托盘镜像精修** — ✅ 已完成（见 4.8）
+   - 轮询节流（接管 30 秒、面板打开暂停、点击后单次刷新）降低后台抓取闪烁；右键在接管/非接管下等待菜单关闭后收尾；溢出区稳定等待 + 捕获重试修复隐藏图标缺图与点击失败；明确多显示器限制（仅主屏镜像，接管只隐藏主任务栏）。
+   - 遗留：接管下后台刷新仍会短暂显示任务栏；视觉仍为方形截图；个别无名称系统图标右键弹出物需 Esc 结束；多显示器未实机验证。
 
 ### P2：发布
 

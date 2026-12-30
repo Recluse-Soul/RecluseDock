@@ -1677,8 +1677,20 @@
     } catch (err) {
       toast(errText(err));
     }
-    setTimeout(() => refreshTray(false), 420);
-    setTimeout(() => refreshTray(false), 1100);
+    // One refresh is enough; under takeover every capture briefly shows the
+    // native taskbar, so avoid the previous double refresh.
+    setTimeout(() => refreshTray(false), 600);
+  }
+
+  function scheduleTrayPoll() {
+    clearTimeout(S.tray.pollTimer);
+    const delay = S.config.settings && S.config.settings.take_over_taskbar ? 30000 : 7000;
+    S.tray.pollTimer = setTimeout(() => {
+      if (!S.tray.loading && trayOwner() && S.panel !== "tray") {
+        refreshTray(false);
+      }
+      scheduleTrayPoll();
+    }, delay);
   }
 
   function bindTrayContextMenu() {
@@ -1856,6 +1868,8 @@
       renderTrayMirror();
       if (!S.tray.icons.length && !S.tray.loading) refreshTray(false);
     }
+    if (trayOwner()) scheduleTrayPoll();
+    else clearTimeout(S.tray.pollTimer);
     if (S.panel) renderPanel();
     clockTick();
     scheduleFit(true);
@@ -2527,11 +2541,7 @@
     clockTick();
     setInterval(clockTick, 1000);
     if (!IS_TOPBAR) setInterval(refreshWindows, 1600);
-    setInterval(() => {
-      if (!S.tray.loading && trayOwner()) {
-        refreshTray(false);
-      }
-    }, 7000);
+    scheduleTrayPoll();
     setInterval(() => {
       if (S.panel === "notifications" && !S.notif.loading && S.notif.status === "allowed") {
         refreshNotifications(false);

@@ -162,11 +162,12 @@ fn taskbar_windows() -> Vec<HWND> {
 }
 
 fn hide_taskbar_windows() {
-    for h in taskbar_windows() {
+    // Only the primary taskbar is taken over; secondary taskbars stay visible
+    // so their notification areas remain usable on multi-monitor setups.
+    let h = taskbar_hwnd();
+    if !h.is_null() && unsafe { IsWindow(h) } != 0 {
         unsafe {
-            if IsWindow(h) != 0 {
-                ShowWindowAsync(h, SW_HIDE);
-            }
+            ShowWindowAsync(h, SW_HIDE);
         }
     }
 }
