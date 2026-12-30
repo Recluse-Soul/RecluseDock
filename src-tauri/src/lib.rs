@@ -1,10 +1,14 @@
+mod audio;
 mod autostart;
+mod bluetooth;
 mod commands;
 mod config;
+mod notifications;
 mod preview;
 mod search;
 mod taskbar;
 mod tray;
+mod wifi;
 mod win32;
 
 use commands::AppState;
@@ -25,6 +29,55 @@ fn show_dock(app: &AppHandle) {
     }
 }
 
+fn current_mode(app: &AppHandle) -> String {
+    app.try_state::<AppState>()
+        .map(|s| {
+            s.config
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .settings
+                .mode
+                .clone()
+        })
+        .unwrap_or_else(|| "a".to_string())
+}
+
+/// Show or hide the mode-B top status bar window.
+pub fn set_topbar_visible(app: &AppHandle, visible: bool) {
+    if let Some(window) = app.get_webview_window("topbar") {
+        if visible {
+            let _ = window.show();
+            if let Some(h) = dock_hwnd(&window) {
+                win32::ensure_topmost(h);
+            }
+        } else {
+            let _ = window.hide();
+        }
+    }
+}
+
+fn show_surfaces(app: &AppHandle) {
+    show_dock(app);
+    if current_mode(app) == "b" {
+        set_topbar_visible(app, true);
+    }
+}
+
+fn toggle_surfaces(app: &AppHandle) {
+    let Some(window) = app.get_webview_window("dock") else {
+        return;
+    };
+    let visible = window.is_visible().unwrap_or(false);
+    if visible {
+        let _ = window.hide();
+        set_topbar_visible(app, false);
+    } else {
+        show_surfaces(app);
+    }
+}
+
+/// Initial geometry for the bottom dock window (kept at the bottom in both
+/// mode A and mode B).
 fn initial_layout(window: &tauri::WebviewWindow, cfg: &config::Config) {
     let Some(h) = dock_hwnd(window) else {
         return;
@@ -32,22 +85,16 @@ fn initial_layout(window: &tauri::WebviewWindow, cfg: &config::Config) {
     let m = win32::primary_monitor_metrics(h);
     let scale = window.scale_factor().unwrap_or(1.0).max(0.5);
     let mon_logical_w = (m.right - m.left) as f64 / scale;
-    let (width_logical, height_logical) = if cfg.settings.mode == "b" {
-        (mon_logical_w, 44.0)
+    let width_logical = if cfg.settings.bar_form == "capsule" {
+        760.0
     } else {
-        let w = if cfg.settings.bar_form == "capsule" {
-            760.0
-        } else {
-            mon_logical_w
-        };
-        (w, 68.0)
+        mon_logical_w
     };
+    let height_logical = 68.0;
     let w_px = (width_logical * scale).round().max(1.0) as i32;
     let h_px = (height_logical * scale).round().max(1.0) as i32;
     let x = m.left + (((mon_logical_w - width_logical) / 2.0) * scale).round() as i32;
-    let y = if cfg.settings.mode == "b" {
-        m.top
-    } else if cfg.settings.take_over_taskbar {
+    let y = if cfg.settings.take_over_taskbar {
         m.bottom - h_px
     } else {
         m.work_bottom - h_px
@@ -55,6 +102,23 @@ fn initial_layout(window: &tauri::WebviewWindow, cfg: &config::Config) {
     let _ = window.set_size(tauri::PhysicalSize::new(w_px as u32, h_px as u32));
     let _ = window.set_position(tauri::PhysicalPosition::new(x, y));
     win32::set_window_rect(h, x, y, w_px, h_px, true);
+}
+
+/// Initial geometry for the mode-B top status bar (full width, pinned to the
+/// top edge of the primary monitor).
+fn initial_topbar_layout(window: &tauri::WebviewWindow) {
+    let Some(h) = dock_hwnd(window) else {
+        return;
+    };
+    let m = win32::primary_monitor_metrics(h);
+    let scale = window.scale_factor().unwrap_or(1.0).max(0.5);
+    let mon_logical_w = (m.right - m.left) as f64 / scale;
+    let height_logical = 44.0;
+    let w_px = (mon_logical_w * scale).round().max(1.0) as i32;
+    let h_px = (height_logical * scale).round().max(1.0) as i32;
+    let _ = window.set_size(tauri::PhysicalSize::new(w_px as u32, h_px as u32));
+    let _ = window.set_position(tauri::PhysicalPosition::new(m.left, m.top));
+    win32::set_window_rect(h, m.left, m.top, w_px, h_px, true);
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -70,7 +134,7 @@ pub fn run() {
 
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
-            show_dock(app);
+            show_surfaces(app);
         }))
         .manage(AppState::new(initial_config))
         .setup(|app| {
@@ -84,6 +148,19 @@ pub fn run() {
             let cfg = app.state::<AppState>().config.lock().unwrap().clone();
             initial_layout(&window, &cfg);
             window.show()?;
+
+            if let Some(topbar) = app.get_webview_window("topbar") {
+                if let Some(h) = dock_hwnd(&topbar) {
+                    win32::set_no_activate(h, true);
+                }
+                initial_topbar_layout(&topbar);
+                if cfg.settings.mode == "b" {
+                    let _ = topbar.show();
+                    if let Some(h) = dock_hwnd(&topbar) {
+                        win32::ensure_topmost(h);
+                    }
+                }
+            }
 
             setup_tray(app)?;
 
@@ -131,6 +208,20 @@ pub fn run() {
             commands::reorder_entries,
             commands::click_entry,
             commands::update_settings,
+            commands::get_notifications,
+            commands::clear_notifications,
+            commands::activate_notification,
+            commands::get_audio_state,
+            commands::set_volume,
+            commands::set_muted,
+            commands::set_input_muted,
+            commands::set_default_audio_device,
+            commands::get_wifi_state,
+            commands::scan_wifi,
+            commands::connect_wifi,
+            commands::disconnect_wifi,
+            commands::get_bluetooth_state,
+            commands::set_bluetooth_enabled,
             commands::set_autostart,
             commands::restore_native_taskbar,
             commands::quit_app,
@@ -171,25 +262,18 @@ fn setup_tray(app: &mut tauri::App) -> tauri::Result<()> {
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "toggle" => {
-                if let Some(window) = app.get_webview_window("dock") {
-                    let visible = window.is_visible().unwrap_or(false);
-                    if visible {
-                        let _ = window.hide();
-                    } else {
-                        show_dock(app);
-                    }
-                }
+                toggle_surfaces(app);
             }
             "search" => {
-                show_dock(app);
+                show_surfaces(app);
                 let _ = app.emit("tray-action", "search");
             }
             "drawer" => {
-                show_dock(app);
+                show_surfaces(app);
                 let _ = app.emit("tray-action", "drawer");
             }
             "settings" => {
-                show_dock(app);
+                show_surfaces(app);
                 let _ = app.emit("tray-action", "settings");
             }
             "restore" => {
@@ -210,14 +294,7 @@ fn setup_tray(app: &mut tauri::App) -> tauri::Result<()> {
             } = event
             {
                 let app = tray.app_handle();
-                if let Some(window) = app.get_webview_window("dock") {
-                    let visible = window.is_visible().unwrap_or(false);
-                    if visible {
-                        let _ = window.hide();
-                    } else {
-                        show_dock(app);
-                    }
-                }
+                toggle_surfaces(app);
             }
         });
     if let Some(icon) = app.default_window_icon().cloned() {

@@ -3,7 +3,7 @@
 > 交接时间：2026-12-30 16:25（Asia/Shanghai）  
 > 项目目录：`D:\A-Zhao\Recluse\RecluseDock`  
 > 目标 ID：`goal-2360683a-bb43-409f-9874-1fc4019f1257`（已按用户要求暂停，phase = paused，revision 8）  
-> 本节点：**托盘镜像（含溢出区、真实点击转发、接管任务栏时抓取）已完成并验证；DWM 实时预览已完成并验证；HarmonyOS 图标素材已接入。**
+> 本节点：**P0 已完成；P1 第 1 项「形态 B 顶部栏 + 通知中心」与第 5 项「控制中心真实能力」已完成并验证。**
 
 ---
 
@@ -12,9 +12,9 @@
 1. 项目是 **Rust + Tauri 2 + WebView2** 的 Windows 11 仿 HarmonyOS Dock，代码全部在 `D:\A-Zhao\Recluse\RecluseDock`，**目前没有 git 仓库、README、release 构建或安装包**。
 2. 当前可执行文件：[reclusedock.exe](D:/A-Zhao/Recluse/RecluseDock/src-tauri/target/debug/reclusedock.exe)（**debug 构建**，前端资源编译时嵌入二进制，改 `ui/` 后必须重新 `cargo build`）。
 3. 应用当前**未运行**；原生 Windows 任务栏**已恢复可见**；接管日志已删除；用户配置已重置为首次运行状态（见第 10 节）。
-4. 已实现并验证：底部栏与胶囊形态、开始按钮唤起原生开始菜单、自绘搜索（应用/文件名/文本内容）、九宫格抽屉、固定项启动/切换/最小化/运行圆点、日历、深浅主题、**DWM 实时悬停预览**、**Windows 11 托盘镜像（可见图标 + 溢出区 + 左键/右键转发）**、任务栏接管与恢复、自启动注册、托盘菜单、单实例。
-5. 尚未开始：**形态 B 顶部栏 + 通知中心**、**控制中心真实系统能力（Wi‑Fi/蓝牙/音量/麦克风/音频设备）**、`show_labels`、`auto_hide`、`hide_in_fullscreen` 的实际逻辑。`mode:"b"` 目前不能使用（只改了锚点，没有顶部栏 UI）。
-6. 高优先级收尾：重跑 `smoke-m1.mjs`（最新改动后尚未重跑）、补托盘/预览测试、清理 `_smoke/` 与根目录日志、写 README、初始化 git、release 构建。
+4. 已实现并验证：底部栏与胶囊形态、开始按钮唤起原生开始菜单、自绘搜索（应用/文件名/文本内容）、九宫格抽屉、固定项启动/切换/最小化/运行圆点、日历、深浅主题、**DWM 实时悬停预览**、**Windows 11 托盘镜像（可见图标 + 溢出区 + 左键/右键转发）**、**形态 B 顶部栏 + 通知中心（WinRT UserNotificationListener）**、**控制中心真实能力（Core Audio 音量/静音/麦克风/音频输入输出切换、WLAN API Wi‑Fi 扫描/连接/断开、WinRT 蓝牙开关与已配对设备）**、任务栏接管与恢复、自启动注册、托盘菜单、单实例。
+5. 尚未开始：`show_labels`、`auto_hide`、`hide_in_fullscreen` 的实际逻辑；通知中心清空按钮与权限拒绝场景未实测；Wi‑Fi 新网络密码连接与蓝牙开关未做破坏性实测。
+6. 工程化基线已完成：README、git 基线提交（`c6b0b89`）、`cargo build` 0 warning、`cargo test --lib` 4/4、`smoke-m1.mjs` 15/15。后续优先级见第 8 节。
 
 ---
 
@@ -106,8 +106,8 @@ cd D:\A-Zhao\Recluse\RecluseDock
 - 形态 A（底部一体化栏）：
   - 左：圆形开始按钮（唤起 **Windows 原生开始菜单**，用 `SendInput` 发送 Win 键），搜索胶囊（点击变圆角输入框，**搜索输入与结果 UI 全部自绘**，含应用、文件名、文本内容搜索）。
   - 中：九宫格抽屉入口 + 固定应用/文件夹；**抽屉只保存路径映射，不移动/修改文件**；可拖拽排序、从抽屉固定到 Dock、拖文件到窗口添加；运行圆点；点击启动/切换/最小化；**悬停 DWM 实时预览**。
-  - 右：**Windows 通知区域真实图标镜像（含溢出区）**、时间日期（点击弹出时间+日历）、控制中心（真实能力尚未做完）。
-- 形态 B（顶部置顶）：顶部左侧通知中心入口、右侧时间/状态（托盘镜像）/控制中心；底部保留开始/搜索与 Dock；**无小艺助手**；通知中心入口保留但**不显示未读徽标/红点**。**尚未实现**。
+  - 右：**Windows 通知区域真实图标镜像（含溢出区）**、时间日期（点击弹出时间+日历）、控制中心（真实系统能力：音量/静音/麦克风、音频输入输出切换、Wi‑Fi 扫描/连接/断开、蓝牙开关与已配对设备、电池）。
+- 形态 B（顶部置顶）：顶部左侧通知中心入口、右侧时间/状态（托盘镜像）/控制中心；底部保留开始/搜索与 Dock；**无小艺助手**；通知中心入口保留但**不显示未读徽标/红点**。**已实现**：独立 `topbar` 窗口（NOACTIVATE、置顶、透明无边框、skipTaskbar），复用同一 `index.html`/`app.js`，按窗口 label 识别 surface；通知中心走 WinRT `UserNotificationListener`。
 - 首版不做 RecluseBoard 的壁纸、灵动岛、桌面组件、音乐、便签、剪贴板等。
 - 系统托盘镜像策略：**左键通过 UIA Invoke 转发；右键通过 `IUIAutomationElement3::ShowContextMenu` 尽力而为**（已实测可用）。
 - 图标来源：工作区 `icons/` 下 37 个 256×256 PNG（从 HarmonyOS 7.0 相关公开资料提取，另有 2 个重绘近似 SVG）。**仅个人研究/原型使用，分发前需确认版权/许可**；`ui/assets/harmony/` 只复制了当前需要的 11 个（见第 4 节）。
@@ -131,13 +131,13 @@ cd D:\A-Zhao\Recluse\RecluseDock
 | **DWM 实时预览** | ✅ 本轮完成 | 原生宿主窗口 + `DwmRegisterThumbnail`；300ms 延迟；保持/自动隐藏；点击激活源窗口；设置项已补 |
 | **系统托盘镜像** | 🟡 主流程可用，有已知限制 | UIA 枚举可见/隐藏托盘图标，PrintWindow 截真实像素，左键/右键转发，接管时也能抓取；详见第 4、7 节 |
 | 时间与日历 | ✅ | 每秒时钟、月历、今天高亮、翻月、Esc 关闭 |
-| 控制中心 | 🟡 仅占位 | 电池真实数据（无电池时显示“台式机”并隐藏电量入口）+ Wi‑Fi/蓝牙/声音三个跳 Windows 设置页的卡片；**音量、麦克风、音频输入输出、真实 Wi‑Fi/蓝牙未做** |
-| 形态 B 顶部栏 | ❌ | 设置中仍是禁用占位；没有第二个窗口/顶部 UI/通知中心；`mode:"b"` 不要设，否则布局会异常 |
-| 通知中心 | ❌ | 未接入 `UserNotificationListener` 或任何通知源 |
+| 控制中心 | ✅ | 新 `audio.rs`/`wifi.rs`/`bluetooth.rs`：Core Audio 音量/静音、麦克风静音、输出/输入设备列表与默认切换（IPolicyConfig）；WLAN API Wi‑Fi 状态/扫描/连接（保存的配置或输入密码）/断开；WinRT 蓝牙开关与已配对设备列表；电池真实数据保留；前端控制中心面板已重写 |
+| 形态 B 顶部栏 | ✅ | 第二窗口 `topbar`（`tauri.conf.json` + `capabilities/default.json` 放行）；顶部左铃铛、右托盘镜像/时间/控制中心；底部 Dock 右区隐藏；设置里形态 A/B 可切换；`mode:"b"` 重启后保持 |
+| 通知中心 | ✅ | `notifications.rs`：WinRT `UserNotificationListener` 权限检测/申请、`Visual().Bindings()` 提取标题正文、按应用分组、点击打开（`IApplicationActivationManager` → `shell:AppsFolder` 降级）、清空；无未读红点；权限被拒/不可用时有引导 UI |
 | 任务栏接管 | ✅ 主流程已验证 | 记录 AppBar 原状态、设 ABS_AUTOHIDE、隐藏任务栏窗口；异常强杀后重启自愈；正常退出/恢复按钮还原；**仅主显示器** |
 | 自启动 | 🟡 已写 | `HKCU\...\Run` 写 `"exe" --startup`；尚未找机会重启验证 |
 | 系统托盘菜单/单实例 | ✅ | 显示隐藏、搜索、抽屉、设置、恢复任务栏、退出；再次启动会显示 Dock |
-| 设置面板 | 🟡 多数可用 | 栏形态、主题、图标大小、悬停放大、悬停实时预览、托盘镜像、运行指示、时钟秒、文件/内容搜索、搜索范围、任务栏接管、开机自启、恢复任务栏、退出；日期/版本/退出卡片 |
+| 设置面板 | 🟡 多数可用 | 栏形态、形态 A/B、主题、图标大小、悬停放大、悬停实时预览、托盘镜像、运行指示、时钟秒、文件/内容搜索、搜索范围、任务栏接管、开机自启、恢复任务栏、退出；日期/版本/退出卡片 |
 | HarmonyOS 图标素材 | 🟡 本轮接入一部分 | `ui/assets/harmony/` 11 个；开始键/搜索/应用中心/电池/WiFi/音量已用；铃铛/时钟/日历/设置/展开箭头已复制供后续用；其余在 `icons/` 未用 |
 | 文档/打包/git/发布 | ❌ | 无 README、无 git、无 release、无安装包；本文件是首份交接文档 |
 
@@ -308,6 +308,63 @@ cd D:\A-Zhao\Recluse\RecluseDock
 - 接管下稳定 ID 左键：网络图标 `id` 形如 `v|SystemTrayIcon|SystemTray.AccentButton|...`，`click_tray_icon` 返回 ok，任务栏仍隐藏、进程正常。
 - 任务栏恢复竞态：修复后再次实测 `update_settings(take_over_taskbar:true)` → 隐藏；`restore_native_taskbar` → 1 秒内可见、journal 删除。
 
+### 4.4 形态 B 顶部栏 + 通知中心（P1 第 1 项，约 17:00–17:25）
+
+**窗口与定位**
+- `tauri.conf.json` 新增第二窗口 `topbar`：透明、无边框、置顶、skipTaskbar、visible/focus=false，加载 `index.html`（与 dock 同页）。
+- `capabilities/default.json` 的 `windows` 加入 `topbar`；否则 `event.listen` 被拒（`event.listen not allowed on window "topbar"`），`config-changed` 等事件收不到。
+- `lib.rs`：`initial_layout` 让底部 Dock 始终贴底（形态 B 也是底部）；新增 `initial_topbar_layout`（全宽、顶部、44 逻辑高）；setup 中给 topbar 设 `WS_EX_NOACTIVATE`，仅 `mode=="b"` 时显示；`set_topbar_visible` 供 `update_settings` 在模式切换时显示/隐藏；托盘菜单“显示/隐藏 Dock”与单实例唤起同时控制两个窗口。
+- 前端 `IS_TOPBAR` 通过 `window.__TAURI__.window.getCurrentWindow().label`（`?surface=topbar` 兜底）识别；`buildTopbarSurface()` 复用 `#bar/#panel/#tray-mirror/#clock-btn/#control-btn` id 重建顶部 DOM，面板/托盘/时钟逻辑无需分叉。
+- `applyFit`：Dock 永远 `anchor:"bottom"`；topbar 永远 `anchor:"top"`，高度 `TOPBAR_H(44) + 10 + panelHeight`；`set_surface` 按调用窗口 hwnd 定位，无需改签名。
+- 形态 B 时 Dock 右区 `display:none`；托盘镜像/7 秒轮询只在 `trayOwner()` 为真的窗口运行（形态 A=Dock，形态 B=topbar），避免双窗口重复 UIA 抓取；切换模式时另一窗口清空托盘快照并关闭右区面板。
+
+**通知中心**
+- 新增 `src-tauri/src/notifications.rs`：
+  - `snapshot(request_access)`：`UserNotificationListener::Current()` → `GetAccessStatus` → 未指定且 `request_access` 时 `RequestAccessAsync().join()`；允许时 `GetNotificationsAsync(NotificationKinds::Toast)`；`AppInfo()` 取 `AppUserModelId`/`DisplayName`；正文通过 `Notification().Visual().Bindings()` 的 `GetTextElements()` 提取（**注意**：`UserNotification.Notification()` 不是 `ToastNotification`，cast 会 `E_NOINTERFACE`，不能用 `Content()` XML）；`CreationTime` 100ns ticks 转 Unix 秒。
+  - `clear()`：`ClearNotifications()` 后返回新快照。
+  - `activate(app_id)`：先判断本地路径/`{GUID}\C:\...exe`，再 `IApplicationActivationManager::ActivateApplication`，失败降级 `explorer.exe shell:AppsFolder\<AUMID>`。
+  - 阻塞调用都在 `spawn_blocking` 中并 `RoInitialize(RO_INIT_MULTITHREADED)`/`RoUninitialize`。
+- 命令：`get_notifications(request_access?)`、`clear_notifications()`、`activate_notification(app_id)`；`Cargo.toml` windows crate 增加 `Foundation`/`ApplicationModel`/`UI_Notifications`/`UI_Notifications_Management`/`Win32_System_WinRT`。
+- 前端：`S.notif` 状态；`openPanel("notifications")` 首次打开自动申请权限；面板支持权限引导（拒绝/不可用显示“打开通知设置”+重试）、空态、按应用分组列表、相对时间、刷新、清空、点击条目激活来源应用；面板打开时 5 秒轮询；铃铛入口无任何未读徽标/红点。
+- 设置面板“形态”组启用形态 A/B 切换（`data-act="set-setting" data-key="mode"`）。
+- `scripts/cdp-eval.mjs`、`scripts/cdp-shot.mjs` 支持 `CDP_TARGET`（按页面标题精确/包含匹配）；`smoke-m1.mjs` 优先选择标题为 `RecluseDock` 的 dock 页面。
+
+**验证（2026-12-30 17:10–17:25）**
+- `cargo build --features tauri/custom-protocol` 成功（0 warning）；`cargo test --lib` 4/4；`smoke-m1.mjs` 15/15。
+- 本机 `get_notifications({requestAccess:false})` 返回 `status:"allowed"`、11 条真实通知、3 个应用分组（DeepSeek Harness / Nextcloud Talk / Microsoft Edge），标题正文正确；整屏截图确认顶部栏左侧铃铛、右侧托盘图标/时钟/控制中心、通知面板左对齐、底部 Dock 右区为空。
+- 模式切换：`update_settings({mode:"b"})` 后 topbar 可见 `(0,0)-(2560,48)`、Dock 贴底 `(0,1322)-(2560,1392)`；切回 `mode:"a"` 后 topbar 隐藏、Dock 右区恢复并显示 12 个托盘图标；重启后保持 mode b；topbar 日历/控制中心面板右对齐、通知面板左对齐、高度随面板变化。
+- 点击打开：用 `activate_notification("Microsoft.WindowsCalculator_8wekyb3d8bbwe!App")` 实测成功启动 CalculatorApp（随后关闭）；未点击用户真实通知条目以免打扰。
+- **未实测**：`clear_notifications` 会清空用户真实通知中心，未执行；权限 denied/unspecified 引导 UI 未在真实拒绝场景验证。
+
+### 4.5 控制中心真实能力（P1 第 5 项，约 17:30–18:10）
+
+**新增模块**
+- `src-tauri/src/audio.rs`：Core Audio（`Win32_Media_Audio` / `Win32_Media_Audio_Endpoints`）
+  - `state()`：枚举 active 输出/输入端点，读取默认设备名称、音量（0–100）、静音、麦克风静音；设备名通过 `IPropertyStore` + `PKEY_Device_FriendlyName` 读取。
+  - `set_volume` / `set_muted` / `set_input_muted`：`IAudioEndpointVolume`。
+  - `set_default_device(id, "output"|"input")`：先用 `IPolicyConfig`（手写 `#[windows::core::interface]`，CLSID `870af99c-171d-4f9e-af0d-e63df40c2bc9`）调用 `SetDefaultEndpoint` 切换 console/multimedia/communications 三个角色；需直接依赖 `windows-core = "0.62"`。
+- `src-tauri/src/wifi.rs`：原生 WLAN API（windows-sys 需新增 `Win32_NetworkManagement_Ndis`）
+  - `state()` 读取接口、当前连接与缓存网络列表；`scan()` 调 `WlanScan` 后等待 1.8s；`connect(ssid, password?)` 保存配置（开放或 WPA2PSK/AES，WPA3 用 WPA3SAE/AES）后 `WlanConnect` 并轮询最多 6s；`disconnect()` 调 `WlanDisconnect`。
+  - 安全标签由 `dot11DefaultAuthAlgorithm/CipherAlgorithm` 推断；网络按 SSID 去重（优先已连接/已保存/信号强）。
+- `src-tauri/src/bluetooth.rs`：WinRT `Radio`（开关与状态）+ `BluetoothDevice.GetDeviceSelectorFromPairingState(true)` + `DeviceInformation.FindAllAsyncAqsFilter` + `BluetoothDevice.FromIdAsync` 读取已配对设备及连接状态。
+- `Cargo.toml` windows crate 新增 `Foundation_Collections`/`Devices_Bluetooth`/`Devices_Enumeration`/`Devices_Radios`/`Win32_Media_Audio`/`Win32_Media_Audio_Endpoints`/`Win32_Devices_FunctionDiscovery`/`Win32_UI_Shell_PropertiesSystem`/`Win32_System_Com_StructuredStorage`。
+- `commands.rs` 新增命令：`get_audio_state`、`set_volume`、`set_muted`、`set_input_muted`、`set_default_audio_device`、`get_wifi_state`、`scan_wifi`、`connect_wifi`、`disconnect_wifi`、`get_bluetooth_state`、`set_bluetooth_enabled`；均在 `spawn_blocking` 中执行。
+
+**前端**
+- `renderControlMarkup()` 重写：连接卡片（Wi‑Fi 状态/断开、蓝牙开关）、音量卡片（滑块实时调音量、静音、输出/输入设备下拉、麦克风静音）、Wi‑Fi 列表（信号格、锁标、已保存/已连接状态、点击连接、无配置加密网络内联密码输入并 `begin_interaction`/`end_interaction` 允许键盘输入）、蓝牙已配对设备、电源卡片；面板尺寸改为 680×620，超出滚动。
+- 新增 `S.control` 状态与 `refreshControl()`、`scanWifi()`、`connectWifi()`、`disconnectWifi()`、`toggleBluetooth()`、`saveVolume()`、`endControlInteraction()`。
+- 输入事件：音量滑块 `input` 实时更新并 160ms 防抖保存、`change` 立即保存；设备下拉 `change` 调用切换命令；密码框 Enter 直接连接；关闭/切换面板时结束输入交互。
+- 控制中心在形态 A 底部与形态 B 顶部均可使用；形态 B 时面板右对齐。
+
+**验证（2026-12-30 17:35–18:10）**
+- `cargo build --features tauri/custom-protocol` 成功（0 warning）；`cargo test --lib` 4/4；`smoke-m1.mjs` 15/15。
+- 本机实测 `get_audio_state`：音量 50.39%、默认输出“耳机 (HUAWEI FreeClip 2)”、默认输入“麦克风阵列 (网易虚拟音频设备)”，输出 2 个/输入 2 个设备。
+- 音频实测（均已恢复原值）：`set_volume(33)` → 33；静音 true→false；麦克风静音 true→false；输出切换到“扬声器 (网易虚拟音频设备)”再切回；输入切换再切回。前端点击静音按钮、滑块拖动到 42、下拉切换输出并切回均通过。
+- Wi‑Fi：`get_wifi_state` 返回 Intel 网卡、未连接、3 个网络；`scan_wifi` 返回 3 个网络；前端点击“扫描”显示扫描中并刷新；点击未保存加密网络 `WIFI-D72C` 弹出密码框并聚焦输入框，输入后取消恢复正常。
+- 蓝牙：`get_bluetooth_state` 返回开启状态与已配对设备 “HUAWEI FreeClip 2 · 已连接”；前端显示开关与设备 chip。
+- 形态 B topbar 打开控制中心：面板右对齐、高 675、音频/Wi‑Fi/蓝牙数据均加载；控制中心面板底部滚动可见“蓝牙设备”和“电源（台式机）”。
+- **未实测**（避免影响用户设备/网络）：Wi‑Fi 实际连接/断开（未连接任何真实 AP，未创建新配置）、蓝牙开关切换（会断开当前 FreeClip 耳机）、无音频设备/无无线网卡等异常分支。
+
 ---
 
 ## 5. 已验证 / 未验证清单
@@ -324,6 +381,8 @@ cd D:\A-Zhao\Recluse\RecluseDock
 - DWM 预览显示、保持、离开隐藏、点击预览切回源窗口；无死锁。
 - 托盘可见/隐藏图标枚举、PNG 捕获、面板渲染、左键/右键转发（非接管）；接管下可见图标抓取、隐藏面板稳定、稳定 ID 左键；接管下恢复竞态修复。
 - 退出时任务栏恢复；当前进程已不在运行，任务栏可见，journal 不存在，配置干净。
+- P0 后：`smoke-m1.mjs` 15/15；`cargo test --lib` 4/4；`cargo build` 0 warning；git 基线提交 `c6b0b89`。
+- 形态 B 顶部栏 + 通知中心：WinRT 通知读取（真实 11 条/3 组）、模式 A↔B 切换、重启保持、双窗口事件同步、通知点击激活（Calculator 测试）、顶部面板对齐与高度均实测通过（见 4.4）。
 
 ### 5.3 尚未验证 / 未重跑
 
@@ -337,7 +396,7 @@ cd D:\A-Zhao\Recluse\RecluseDock
 - 开始按钮实机唤起原生开始菜单未在自动化中验证；此前只验证了 `open_start` 命令存在和发送 Win 键逻辑。
 - 自启动注册表写入后的实际重启登录未验证。
 - 拖拽文件添加、Store 应用（`shell:AppsFolder`）实际启动、`.lnk` 解析真实路径、中文 IME 搜索选词均未本轮重测。
-- 形态 B、控制中心真实能力、通知中心完全未做。
+- 通知中心 `clear_notifications` 与权限拒绝场景未实测；控制中心 Wi‑Fi 实际连接/断开与蓝牙开关切换未做破坏性实测。
 
 ---
 
@@ -391,9 +450,9 @@ cd D:\A-Zhao\Recluse\RecluseDock
 
 ### 7.4 其他功能缺口
 
-- 形态 B 未实现，`mode:"b"` 禁用；`update_settings` 若被外部写入 `mode:"b"` 会把 Dock 移到底部/顶部但无 topbar。
-- 通知中心未实现（无 WinRT UserNotificationListener）。
-- 控制中心仅占位。
+- 形态 B 已实现；注意 `topbar` 窗口需要 `capabilities/default.json` 放行，否则事件监听会被 Tauri 拒绝。
+- 通知中心仅支持 Windows Toast（`NotificationKinds::Toast`），不显示未读数量/徽标；`clear_notifications` 会清空整个 Windows 通知中心；通知点击只按 AUMID 激活来源应用，不传递 toast 的 launch 参数；未实现 PowerShell bridge 降级（WinRT 不可用时显示引导）。
+- 控制中心：Wi‑Fi 连接仅支持开放网络或 WPA2/WPA3-Personal（不处理 802.1X 企业认证）；切换蓝牙会真实断开当前蓝牙音频设备；音频/麦克风静音取决于驱动是否支持端点音量接口。
 - `show_labels`（Dock 图标下标签）、`auto_hide`（自动隐藏）、`hide_in_fullscreen`（全屏隐藏）后端有字段/设置可能未接 UI 逻辑：检查 `app.js` 是否暴露 `show_labels` 开关；本轮搜索只看到 `hover_preview`/`hover_zoom`；`hide_in_fullscreen`、`auto_hide` 均无实际逻辑。
 - `bar_form` 胶囊时背景/圆角/位置已验证到宽度；胶囊下预览锚点/托盘面板显示尚未专门验证。
 - 图标素材版权/许可：仅原型阶段使用，发布/分发前需替换为官方授权资源或自绘；`icons/` 中其余图标未接入。
@@ -425,18 +484,15 @@ cd D:\A-Zhao\Recluse\RecluseDock
 
 ### P1：核心大功能（按用户原要求）
 
-4. **形态 B 顶部栏 + 通知中心**
-   - 需第二窗口（label `topbar`，透明、无边框、置顶、skipTaskbar、NOACTIVATE）；加载 `index.html?surface=topbar` 或在 JS `boot()` 按 `location.search` 渲染 topbar。
-   - 左：通知中心入口（无未读红点）；右：时间日期 + 托盘镜像 + 控制中心；底部 Dock 仍保留开始/搜索/中区，但右区移空；`mode:"b"` 时启用 topbar、底部 `set_surface(anchor="bottom")`，并让 `set_surface` 支持目标窗口/窗口尺寸独立定位。
-   - 通知中心：`UserNotificationListener`（WinRT）或降级 PowerShell bridge；权限引导、分组列表、清空、点击打开；**无未读徽标**。
-   - `tauri.conf.json` 增加 topbar 窗口或运行时 `WebviewWindowBuilder`；事件（`config-changed`、`tray-action` 等）会广播到两个窗口，需让 topbar JS 也响应。
-5. **控制中心真实能力**
-   - Core Audio：`IAudioEndpointVolume` 音量/静音、输入输出设备枚举/切换；麦克风静音（Capture endpoint）；可参考旧 RecluseBoard `AudioCore.cs`（纯 COM）但不要依赖其代码直接拷贝。
-   - Wi‑Fi：wlanapi（已有 windows-sys feature），扫描/连接/断开；蓝牙：WinRT Radio/Bluetooth 或 PowerShell bridge。
-   - 电池已有真实数据；前端控制中心目前只有占位卡片，需要重写。
+4. **形态 B 顶部栏 + 通知中心** — ✅ 已完成（见 4.4）
+   - 第二窗口 `topbar` 已加入 `tauri.conf.json` 与 `capabilities/default.json`；按窗口 label 识别 surface；Dock 底部 + topbar 顶部双窗口定位；通知中心 WinRT 接入、分组/清空/点击打开、权限引导均已实现。
+   - 遗留：`clear_notifications` 与权限拒绝场景未实测；未实现 PowerShell bridge 降级。
+5. **控制中心真实能力** — ✅ 已完成（见 4.5）
+   - 已实现 Core Audio 音量/静音/麦克风静音/输入输出设备切换（IPolicyConfig）、WLAN API Wi‑Fi 扫描/连接/断开、WinRT 蓝牙开关与已配对设备列表；前端控制中心面板已重写。
+   - 遗留：Wi‑Fi 实际连接/断开与蓝牙开关未做破坏性实测；不支持 802.1X 企业认证与蓝牙新设备配对。
 6. **设置补齐**
    - `show_labels`、`auto_hide`、`hide_in_fullscreen`：修 UI + 后端逻辑。
-   - 设置里 `mode:"b"` 目前禁用；实现后启用。`tray_mirror`/`hover_preview` 已加开关。
+   - 设置里 `mode:"b"` 已启用（形态 A/B 分段按钮）。`tray_mirror`/`hover_preview` 已加开关。
    - 验证 `search_roots` 添加/移除、`clock_seconds`、`show_running_dot` 等前后端联通。
 7. **搜索增强**
    - Store 应用启动验证（`explorer.exe "shell:AppsFolder\..."`）；`.lnk` 匹配；应用图标 fallback；文件搜索排除项优化；可选 Office/PDF 内容解析（后需求）。
@@ -459,16 +515,22 @@ cd D:\A-Zhao\Recluse\RecluseDock
 | [src-tauri/src/win32.rs](D:/A-Zhao/Recluse/RecluseDock/src-tauri/src/win32.rs) | windows-sys FFI：窗口枚举/激活/图标提取/开始菜单/监视器/电池/.lnk 解析 |
 | [src-tauri/src/taskbar.rs](D:/A-Zhao/Recluse/RecluseDock/src-tauri/src/taskbar.rs) | 任务栏接管/恢复、journal、`PRESENT_LOCK`、`capture_taskbar`、`enforce_if` |
 | [src-tauri/src/tray.rs](D:/A-Zhao/Recluse/RecluseDock/src-tauri/src/tray.rs) | **本轮新增**：UIA 托盘枚举、PrintWindow 抓图、稳定 ID、溢出探测、点击转发 |
-| [src-tauri/src/preview.rs](D:/A-Zhao/Recluse/RecluseDock/src-tauri/src/preview.rs) | **本轮新增**：DWM 预览宿主线程、缩略图注册、GDI 标题、hover 定时器、点击激活 |
+| [src-tauri/src/preview.rs](D:/A-Zhao/Recluse/RecluseDock/src-tauri/src/preview.rs) | DWM 预览宿主线程、缩略图注册、GDI 标题、hover 定时器、点击激活 |
+| [src-tauri/src/notifications.rs](D:/A-Zhao/Recluse/RecluseDock/src-tauri/src/notifications.rs) | WinRT `UserNotificationListener` 读取/清空、`Visual().Bindings()` 取标题正文、`IApplicationActivationManager` 激活来源应用 |
+| [src-tauri/src/audio.rs](D:/A-Zhao/Recluse/RecluseDock/src-tauri/src/audio.rs) | **本轮新增**：Core Audio 音量/静音/麦克风、端点枚举、`IPolicyConfig` 默认设备切换 |
+| [src-tauri/src/wifi.rs](D:/A-Zhao/Recluse/RecluseDock/src-tauri/src/wifi.rs) | **本轮新增**：WLAN API 状态/扫描/连接（含配置 XML）/断开 |
+| [src-tauri/src/bluetooth.rs](D:/A-Zhao/Recluse/RecluseDock/src-tauri/src/bluetooth.rs) | **本轮新增**：WinRT Radio 开关 + 已配对蓝牙设备列表 |
 | [src-tauri/src/search.rs](D:/A-Zhao/Recluse/RecluseDock/src-tauri/src/search.rs) | 应用索引、文件/内容搜索、事件流、单测 |
-| [src-tauri/Cargo.toml](D:/A-Zhao/Recluse/RecluseDock/src-tauri/Cargo.toml) | 依赖与 features（含本轮新增的 Xps/Accessibility/Variant/Ole） |
-| [ui/app.js](D:/A-Zhao/Recluse/RecluseDock/ui/app.js) | 全部前端逻辑（图标、布局、搜索、抽屉、日历、设置、预览、托盘） |
-| [ui/styles.css](D:/A-Zhao/Recluse/RecluseDock/ui/styles.css) | 玻璃风格 UI、mask 图标、托盘/预览相关样式 |
-| [ui/index.html](D:/A-Zhao/Recluse/RecluseDock/ui/index.html) | 页面骨架（#stage/#panel/#bar/#dock/#tray-mirror/#clock-btn/#control-btn） |
+| [src-tauri/tauri.conf.json](D:/A-Zhao/Recluse/RecluseDock/src-tauri/tauri.conf.json) | 双窗口配置：`dock` + `topbar`（均透明无边框置顶 skipTaskbar） |
+| [src-tauri/capabilities/default.json](D:/A-Zhao/Recluse/RecluseDock/src-tauri/capabilities/default.json) | Tauri capability：`windows: ["dock","topbar"]`，`core:default` |
+| [src-tauri/Cargo.toml](D:/A-Zhao/Recluse/RecluseDock/src-tauri/Cargo.toml) | 依赖与 features（含 WinRT 通知、ApplicationModel、Win32_System_WinRT） |
+| [ui/app.js](D:/A-Zhao/Recluse/RecluseDock/ui/app.js) | 全部前端逻辑（图标、布局、搜索、抽屉、日历、设置、预览、托盘、topbar、通知中心、控制中心） |
+| [ui/styles.css](D:/A-Zhao/Recluse/RecluseDock/ui/styles.css) | 玻璃风格 UI、mask 图标、托盘/预览/topbar/通知中心相关样式 |
+| [ui/index.html](D:/A-Zhao/Recluse/RecluseDock/ui/index.html) | 页面骨架（#stage/#panel/#bar/#dock/#tray-mirror/#clock-btn/#control-btn；topbar DOM 由 JS 构建） |
 | [ui/assets/harmony/](D:/A-Zhao/Recluse/RecluseDock/ui/assets/harmony) | 已复制的 11 个 HarmonyOS 图标资源 |
-| [scripts/cdp-eval.mjs](D:/A-Zhao/Recluse/RecluseDock/scripts/cdp-eval.mjs) | CDP 执行 JS |
-| [scripts/cdp-shot.mjs](D:/A-Zhao/Recluse/RecluseDock/scripts/cdp-shot.mjs) | **本轮新增**：CDP 截图 |
-| [scripts/smoke-m1.mjs](D:/A-Zhao/Recluse/RecluseDock/scripts/smoke-m1.mjs) | M1 15 项冒烟 |
+| [scripts/cdp-eval.mjs](D:/A-Zhao/Recluse/RecluseDock/scripts/cdp-eval.mjs) | CDP 执行 JS；支持 `CDP_TARGET` 选择页面标题（`RecluseDock` / `RecluseDock Topbar`） |
+| [scripts/cdp-shot.mjs](D:/A-Zhao/Recluse/RecluseDock/scripts/cdp-shot.mjs) | CDP 截图；支持 `CDP_TARGET` |
+| [scripts/smoke-m1.mjs](D:/A-Zhao/Recluse/RecluseDock/scripts/smoke-m1.mjs) | M1 15 项冒烟（自动选择 dock 页面） |
 | [scripts/icon-contact-sheet.py](D:/A-Zhao/Recluse/RecluseDock/scripts/icon-contact-sheet.py) | **本轮新增**：生成图标总览图（用 bundled Python 的 PIL） |
 | [_smoke/](D:/A-Zhao/Recluse/RecluseDock/_smoke) | 测试探针、截图、图标总览；发布前清理 |
 | `%LOCALAPPDATA%\RecluseDock\Harmony` | 运行时配置/备份/接管日志（当前干净） |
@@ -481,7 +543,7 @@ cd D:\A-Zhao\Recluse\RecluseDock
 - 原生任务栏：**可见**。
 - `taskbar-takeover.json`：**不存在**。
 - `config.json`：`mode:"a"`、`bar_form:"full"`、`theme:"light"`、`take_over_taskbar:false`、`pinned:[]`、`drawer:[]`、`search_roots:[]`、`hover_preview:true`、`tray_mirror:true`（完整内容见 1.3）。
-- 最后启动的进程 PID 10368 已通过 `quit_app` 正常退出（退出时任务栏恢复）。
+- 最后启动的进程已通过 `quit_app` 正常退出；`git status` 仅包含本轮 P1 改动（工作区未提交，等待用户确认后提交）。
 - 原 `%LOCALAPPDATA%\RecluseDock\` 下旧 RecluseBoard 文件未改动。
 
 ---

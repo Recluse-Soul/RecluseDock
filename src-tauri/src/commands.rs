@@ -1,6 +1,10 @@
+use crate::audio;
 use crate::autostart;
+use crate::bluetooth;
 use crate::config::{self, Config, Entry};
+use crate::notifications;
 use crate::preview;
+use crate::wifi;
 use crate::search::{self, SearchCtl, SearchHit};
 use crate::taskbar;
 use crate::tray;
@@ -603,9 +607,10 @@ pub async fn update_settings(
     state: State<'_, AppState>,
     patch: serde_json::Value,
 ) -> Result<Config, String> {
-    let (cfg, prev_take, new_take) = {
+    let (cfg, prev_take, new_take, prev_mode, new_mode) = {
         let mut cfg = state.config.lock().unwrap_or_else(|e| e.into_inner());
         let prev_take = cfg.settings.take_over_taskbar;
+        let prev_mode = cfg.settings.mode.clone();
         let mut base = serde_json::to_value(&cfg.settings).map_err(|e| e.to_string())?;
         if let (Some(dst), Some(src)) = (base.as_object_mut(), patch.as_object()) {
             for (k, v) in src {
@@ -617,7 +622,8 @@ pub async fn update_settings(
         cfg.settings = settings;
         config::normalize(&mut cfg);
         let new_take = cfg.settings.take_over_taskbar;
-        (cfg.clone(), prev_take, new_take)
+        let new_mode = cfg.settings.mode.clone();
+        (cfg.clone(), prev_take, new_take, prev_mode, new_mode)
     };
     if new_take != prev_take {
         if new_take {
@@ -627,7 +633,117 @@ pub async fn update_settings(
         }
     }
     persist(&app, &cfg)?;
+    if new_mode != prev_mode {
+        crate::set_topbar_visible(&app, new_mode == "b");
+    }
     Ok(cfg)
+}
+
+#[tauri::command]
+pub async fn get_notifications(
+    request_access: Option<bool>,
+) -> Result<notifications::NotificationSnapshot, String> {
+    let ask = request_access.unwrap_or(false);
+    tauri::async_runtime::spawn_blocking(move || notifications::snapshot(ask))
+        .await
+        .map_err(|e| format!("读取通知失败: {e}"))
+}
+
+#[tauri::command]
+pub async fn clear_notifications() -> Result<notifications::NotificationSnapshot, String> {
+    tauri::async_runtime::spawn_blocking(notifications::clear)
+        .await
+        .map_err(|e| format!("清空通知失败: {e}"))?
+}
+
+#[tauri::command]
+pub async fn activate_notification(app_id: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || notifications::activate(&app_id))
+        .await
+        .map_err(|e| format!("打开通知来源应用失败: {e}"))?
+}
+
+#[tauri::command]
+pub async fn get_audio_state() -> Result<audio::AudioState, String> {
+    tauri::async_runtime::spawn_blocking(audio::state)
+        .await
+        .map_err(|e| format!("读取音频状态失败: {e}"))?
+}
+
+#[tauri::command]
+pub async fn set_volume(volume: f32) -> Result<audio::AudioState, String> {
+    tauri::async_runtime::spawn_blocking(move || audio::set_volume(volume))
+        .await
+        .map_err(|e| format!("设置音量失败: {e}"))?
+}
+
+#[tauri::command]
+pub async fn set_muted(muted: bool) -> Result<audio::AudioState, String> {
+    tauri::async_runtime::spawn_blocking(move || audio::set_muted(muted))
+        .await
+        .map_err(|e| format!("切换静音失败: {e}"))?
+}
+
+#[tauri::command]
+pub async fn set_input_muted(muted: bool) -> Result<audio::AudioState, String> {
+    tauri::async_runtime::spawn_blocking(move || audio::set_input_muted(muted))
+        .await
+        .map_err(|e| format!("切换麦克风静音失败: {e}"))?
+}
+
+#[tauri::command]
+pub async fn set_default_audio_device(
+    id: String,
+    direction: String,
+) -> Result<audio::AudioState, String> {
+    tauri::async_runtime::spawn_blocking(move || audio::set_default_device(&id, &direction))
+        .await
+        .map_err(|e| format!("切换音频设备失败: {e}"))?
+}
+
+#[tauri::command]
+pub async fn get_wifi_state() -> Result<wifi::WifiState, String> {
+    tauri::async_runtime::spawn_blocking(wifi::state)
+        .await
+        .map_err(|e| format!("读取 Wi-Fi 状态失败: {e}"))
+}
+
+#[tauri::command]
+pub async fn scan_wifi() -> Result<wifi::WifiState, String> {
+    tauri::async_runtime::spawn_blocking(wifi::scan)
+        .await
+        .map_err(|e| format!("扫描 Wi-Fi 失败: {e}"))?
+}
+
+#[tauri::command]
+pub async fn connect_wifi(
+    ssid: String,
+    password: Option<String>,
+) -> Result<wifi::WifiState, String> {
+    tauri::async_runtime::spawn_blocking(move || wifi::connect(&ssid, password.as_deref()))
+        .await
+        .map_err(|e| format!("连接 Wi-Fi 失败: {e}"))?
+}
+
+#[tauri::command]
+pub async fn disconnect_wifi() -> Result<wifi::WifiState, String> {
+    tauri::async_runtime::spawn_blocking(wifi::disconnect)
+        .await
+        .map_err(|e| format!("断开 Wi-Fi 失败: {e}"))?
+}
+
+#[tauri::command]
+pub async fn get_bluetooth_state() -> Result<bluetooth::BluetoothState, String> {
+    tauri::async_runtime::spawn_blocking(bluetooth::state)
+        .await
+        .map_err(|e| format!("读取蓝牙状态失败: {e}"))
+}
+
+#[tauri::command]
+pub async fn set_bluetooth_enabled(enabled: bool) -> Result<bluetooth::BluetoothState, String> {
+    tauri::async_runtime::spawn_blocking(move || bluetooth::set_enabled(enabled))
+        .await
+        .map_err(|e| format!("切换蓝牙失败: {e}"))?
 }
 
 #[tauri::command]

@@ -3,7 +3,8 @@
   "identifier": "default",
   "description": "Capabilities for the RecluseDock windows",
   "windows": [
-    "dock"
+    "dock",
+    "topbar"
   ],
   "permissions": [
     "core:default"

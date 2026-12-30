@@ -6,7 +6,10 @@ const WORKSPACE = "D:/A-Zhao/Recluse/RecluseDock";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const targets = await fetch(`http://127.0.0.1:${PORT}/json`).then((r) => r.json());
-const page = targets.find((t) => t.type === "page");
+const pages = targets.filter((t) => t.type === "page");
+const page =
+  pages.find((t) => t.title === "RecluseDock") ||
+  pages.find((t) => !/topbar/i.test(t.title || ""));
 if (!page) {
   console.error("no page target:", JSON.stringify(targets));
   process.exit(2);

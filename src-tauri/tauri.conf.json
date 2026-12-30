@@ -27,6 +27,25 @@
         "visible": false,
         "focus": false,
         "dragDropEnabled": true
+      },
+      {
+        "label": "topbar",
+        "title": "RecluseDock Topbar",
+        "url": "index.html",
+        "width": 1280,
+        "height": 44,
+        "decorations": false,
+        "transparent": true,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "maximizable": false,
+        "minimizable": false,
+        "fullscreen": false,
+        "visible": false,
+        "focus": false,
+        "dragDropEnabled": false
       }
     ],
     "security": {

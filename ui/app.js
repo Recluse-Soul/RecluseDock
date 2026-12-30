@@ -8,7 +8,27 @@
   const invoke = T.core.invoke;
   const listen = T.event.listen;
 
+  // The second window ("topbar") loads the same page; its Tauri label tells
+  // us which surface to render (the URL query is kept as a dev fallback).
+  const IS_TOPBAR = (() => {
+    try {
+      const q = new URLSearchParams(location.search).get("surface");
+      if (q === "topbar") return true;
+      if (q === "dock") return false;
+    } catch {
+      /* ignore */
+    }
+    try {
+      const win = window.__TAURI__.window.getCurrentWindow();
+      if (win && win.label === "topbar") return true;
+    } catch {
+      /* ignore */
+    }
+    return false;
+  })();
+
   const BAR_H = 64;
+  const TOPBAR_H = 44;
   const CAPSULE_GAP = 8;
   const PANEL_GAP = 10;
   const PANEL_HEIGHT = {
@@ -16,16 +36,18 @@
     drawer: 560,
     calendar: 470,
     settings: 650,
-    control: 430,
+    control: 620,
     tray: 360,
+    notifications: 520,
   };
   const PANEL_WIDTH = {
     search: 700,
     drawer: 940,
     calendar: 372,
     settings: 680,
-    control: 640,
+    control: 680,
     tray: 420,
+    notifications: 420,
   };
 
   const S = {
@@ -60,6 +82,29 @@
       loading: false,
       seq: 0,
       error: "",
+    },
+    notif: {
+      status: "unknown",
+      items: [],
+      loading: false,
+      error: "",
+      seq: 0,
+      requested: false,
+    },
+    control: {
+      audio: null,
+      audioError: "",
+      wifi: null,
+      bluetooth: null,
+      loading: false,
+      busy: "",
+      error: "",
+      wifiPrompt: "",
+      wifiPassword: "",
+      passwordFocus: false,
+      volumeDragging: false,
+      volumeTimer: null,
+      seq: 0,
     },
   };
 
@@ -107,6 +152,14 @@
     bluetooth: '<path d="M8 7l8 6-4 4V4l4 4-4 4z"/>',
     sound:
       '<path d="M4 9.5h3l4-3.5v12l-4-3.5H4z"/><path d="M14.5 9a4.5 4.5 0 0 1 0 6M17 6.5a8 8 0 0 1 0 11"/>',
+    volume:
+      '<path d="M4 9.5h3l4-3.5v12l-4-3.5H4z"/><path d="M14.5 9a4.5 4.5 0 0 1 0 6M17 6.5a8 8 0 0 1 0 11"/>',
+    volumeOff:
+      '<path d="M4 9.5h3l4-3.5v12l-4-3.5H4z"/><path d="M15 9.5l5 5M20 9.5l-5 5"/>',
+    mic: '<rect x="9" y="3" width="6" height="10.5" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/>',
+    micOff:
+      '<path d="M9 5a3 3 0 0 1 6 0v5M9 9v1.5a3 3 0 0 0 4.5 2.6M5.5 11a6.5 6.5 0 0 0 10 5.5M12 17.5V21M8.5 21h7M4 3l16 18"/>',
+    lock: '<rect x="5" y="10" width="14" height="10" rx="2.5"/><path d="M8 10V7.5a4 4 0 0 1 8 0V10"/>',
     searchBig: '<circle cx="11" cy="11" r="6.6"/><path d="M16 16l4.6 4.6"/>',
     gridBig:
       '<circle cx="6.5" cy="6.5" r="2" fill="currentColor" stroke="none"/><circle cx="12" cy="6.5" r="2" fill="currentColor" stroke="none"/><circle cx="17.5" cy="6.5" r="2" fill="currentColor" stroke="none"/><circle cx="6.5" cy="12" r="2" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/><circle cx="17.5" cy="12" r="2" fill="currentColor" stroke="none"/><circle cx="6.5" cy="17.5" r="2" fill="currentColor" stroke="none"/><circle cx="12" cy="17.5" r="2" fill="currentColor" stroke="none"/><circle cx="17.5" cy="17.5" r="2" fill="currentColor" stroke="none"/>',
@@ -250,20 +303,31 @@
   async function applyFit(force = false) {
     if (!S.metrics) return;
     const mon = monitorLogical();
-    const capsule = S.config.settings.bar_form === "capsule";
-    document.body.classList.toggle("capsule", capsule);
     const bar = $("#bar");
-    let barW = mon.w;
-    if (capsule) {
-      const natural = Math.ceil(bar.getBoundingClientRect().width) + 16;
-      const panelW = S.panel ? (PANEL_WIDTH[S.panel] || 700) + 28 : 0;
-      barW = Math.min(mon.w, Math.max(natural, panelW));
+    if (!bar) return;
+    let w;
+    let h;
+    let anchor;
+    if (IS_TOPBAR) {
+      document.body.classList.remove("capsule");
+      w = mon.w;
+      h = Math.round(TOPBAR_H + (S.panel ? PANEL_GAP + panelHeight(S.panel) : 0));
+      anchor = "top";
+    } else {
+      const capsule = S.config.settings.bar_form === "capsule";
+      document.body.classList.toggle("capsule", capsule);
+      let barW = mon.w;
+      if (capsule) {
+        const natural = Math.ceil(bar.getBoundingClientRect().width) + 16;
+        const panelW = S.panel ? (PANEL_WIDTH[S.panel] || 700) + 28 : 0;
+        barW = Math.min(mon.w, Math.max(natural, panelW));
+      }
+      h = Math.round(
+        currentBarTotalHeight() + (S.panel ? PANEL_GAP + panelHeight(S.panel) : 0)
+      );
+      w = Math.max(200, Math.round(barW));
+      anchor = "bottom";
     }
-    const h = Math.round(
-      currentBarTotalHeight() + (S.panel ? PANEL_GAP + panelHeight(S.panel) : 0)
-    );
-    const w = Math.max(200, Math.round(barW));
-    const anchor = S.config.settings.mode === "b" ? "top" : "bottom";
     const sig = w + "x" + h + "@" + anchor;
     if (!force && sig === S.lastFit) return;
     S.lastFit = sig;
@@ -602,42 +666,609 @@
 
   /* ------------------------------------------------------------------ control center */
 
+  function ccSignalMarkup(signal) {
+    const level = signal >= 75 ? 4 : signal >= 50 ? 3 : signal >= 25 ? 2 : 1;
+    let bars = "";
+    for (let i = 1; i <= 4; i++) bars += '<i class="' + (i <= level ? "on" : "") + '"></i>';
+    return '<span class="cc-signal">' + bars + "</span>";
+  }
+
+  function ccOptions(devices, currentId) {
+    return (devices || [])
+      .map(
+        (d) =>
+          '<option value="' +
+          esc(d.id) +
+          '"' +
+          (d.id === currentId ? " selected" : "") +
+          ">" +
+          esc(d.name) +
+          "</option>"
+      )
+      .join("");
+  }
+
+  function renderWifiListMarkup() {
+    const w = S.control.wifi;
+    if (!w) {
+      return '<div class="cc-empty">正在读取 Wi-Fi 状态…</div>';
+    }
+    if (!w.available) {
+      return (
+        '<div class="cc-guide"><div>' +
+        esc(w.error || "未检测到无线网卡") +
+        '</div><button class="btn" data-act="open-uri" data-uri="ms-settings:network-wifi">打开网络设置</button></div>'
+      );
+    }
+    const nets = w.networks || [];
+    if (!nets.length) {
+      return '<div class="cc-empty">未发现 Wi-Fi 网络，点击“扫描”重试。</div>';
+    }
+    const busy = S.control.busy === "wifi" || S.control.busy === "scan";
+    return (
+      '<div class="cc-wifi-list">' +
+      nets
+        .map((n) => {
+          const ssid = n.ssid || "";
+          const prompt = S.control.wifiPrompt === ssid;
+          const meta = [];
+          if (n.connected) meta.push("已连接");
+          else if (n.has_profile) meta.push("已保存");
+          else meta.push("点击连接");
+          meta.push(n.security || (n.secured ? "加密" : "开放"));
+          meta.push("信号 " + Math.round(n.signal || 0) + "%");
+          const main =
+            '<div class="cc-wifi-item-row">' +
+            '<button class="cc-wifi-main" data-act="cc-wifi-pick" data-ssid="' +
+            esc(ssid) +
+            '" data-secured="' +
+            (n.secured ? "1" : "0") +
+            '" data-profile="' +
+            (n.has_profile ? "1" : "0") +
+            '"' +
+            (busy ? " disabled" : "") +
+            ">" +
+            ccSignalMarkup(Number(n.signal) || 0) +
+            '<span class="cc-wifi-text"><span class="cc-wifi-ssid">' +
+            esc(ssid) +
+            (n.secured ? '<span class="cc-lock">' + ic("lock", 12, 2) + "</span>" : "") +
+            '</span><span class="cc-wifi-meta">' +
+            esc(meta.join(" · ")) +
+            "</span></span></button>" +
+            (n.connected
+              ? '<button class="cc-mini-btn" data-act="cc-wifi-disconnect"' +
+                (busy ? " disabled" : "") +
+                ">断开</button>"
+              : "") +
+            "</div>";
+          const form = prompt
+            ? '<div class="cc-wifi-password">' +
+              '<input type="password" data-cc="wifi-password" placeholder="输入 Wi-Fi 密码" value="' +
+              esc(S.control.wifiPassword) +
+              '" autocomplete="off" />' +
+              '<button class="btn primary" data-act="cc-wifi-connect-password" data-ssid="' +
+              esc(ssid) +
+              '"' +
+              (busy ? " disabled" : "") +
+              ">连接</button>" +
+              '<button class="btn" data-act="cc-wifi-cancel">取消</button>' +
+              "</div>"
+            : "";
+          return (
+            '<div class="cc-wifi-item' +
+            (n.connected ? " connected" : "") +
+            '">' +
+            main +
+            form +
+            "</div>"
+          );
+        })
+        .join("") +
+      "</div>"
+    );
+  }
+
   function renderControlMarkup() {
     const b = S.battery || { present: false };
+    const a = S.control.audio;
+    const w = S.control.wifi;
+    const bt = S.control.bluetooth;
+    const busy = S.control.busy;
     const head =
-      '<div class="panel-head"><div class="panel-title">控制中心</div><div class="panel-head-actions"><button class="icon-btn" data-act="close-panel" title="关闭">' +
+      '<div class="panel-head"><div class="panel-title">控制中心</div><div class="panel-head-actions">' +
+      '<button class="btn" data-act="cc-refresh"' +
+      (S.control.loading ? " disabled" : "") +
+      ">" +
+      (S.control.loading ? "刷新中…" : "刷新") +
+      "</button>" +
+      '<button class="icon-btn" data-act="close-panel" title="关闭">' +
       ic("close", 15, 2) +
       "</button></div></div>";
+
+    const wifiTitle = !w
+      ? "Wi-Fi"
+      : w.available
+      ? w.connected
+        ? w.ssid
+        : "Wi-Fi 未连接"
+      : "Wi-Fi 不可用";
+    const wifiSub = !w
+      ? "正在读取…"
+      : !w.available
+      ? w.error || "未检测到无线网卡"
+      : w.connected
+      ? "已连接 · 信号 " + Math.round(w.signal || 0) + "%"
+      : (w.networks || []).length
+      ? "发现 " + w.networks.length + " 个网络"
+      : "未发现网络";
+    const wifiCard =
+      '<div class="cc-connect-card"><div class="cc-icon">' +
+      '<img class="cc-img mono" src="assets/harmony/wifi.png" alt="" draggable="false" />' +
+      '</div><div class="cc-text"><div class="cc-title">' +
+      esc(wifiTitle) +
+      '</div><div class="cc-sub">' +
+      esc(wifiSub) +
+      "</div></div>" +
+      (w && w.connected
+        ? '<button class="cc-mini-btn" data-act="cc-wifi-disconnect"' +
+          (busy ? " disabled" : "") +
+          ">断开</button>"
+        : "") +
+      "</div>";
+
+    const btState = !bt
+      ? "正在读取…"
+      : !bt.available
+      ? bt.error || "未找到蓝牙适配器"
+      : bt.state === "disabled"
+      ? "已在系统中禁用"
+      : bt.enabled
+      ? "已开启" +
+        (bt.devices && bt.devices.length ? " · " + bt.devices.length + " 个设备" : "")
+      : "已关闭";
+    const btDisabled = !bt || !bt.available || bt.state === "disabled" || busy === "bt";
+    const btCard =
+      '<div class="cc-connect-card"><div class="cc-icon">' +
+      ic("bluetooth", 22, 1.8) +
+      '</div><div class="cc-text"><div class="cc-title">蓝牙</div><div class="cc-sub">' +
+      esc(btState) +
+      "</div></div>" +
+      '<button class="cc-switch' +
+      (bt && bt.enabled ? " on" : "") +
+      '" data-act="cc-bt-toggle" role="switch" aria-checked="' +
+      (bt && bt.enabled ? "true" : "false") +
+      '"' +
+      (btDisabled ? " disabled" : "") +
+      ' title="切换蓝牙"><span></span></button></div>';
+
+    let audioCard = "";
+    if (!a) {
+      audioCard =
+        '<div class="cc-audio-card"><div class="cc-empty">' +
+        esc(S.control.audioError || "正在读取音频设备…") +
+        (S.control.audioError
+          ? ' <button class="btn" data-act="open-uri" data-uri="ms-settings:sound">打开声音设置</button>'
+          : "") +
+        "</div></div>";
+    } else {
+      const vol = Math.round(a.volume || 0);
+      const audioDisabled = !!a.error;
+      audioCard =
+        '<div class="cc-audio-card">' +
+        '<div class="cc-audio-top">' +
+        '<div class="cc-icon">' +
+        ic(a.muted ? "volumeOff" : "volume", 22, 1.8) +
+        "</div>" +
+        '<div class="cc-text"><div class="cc-title">音量' +
+        (a.muted ? "（已静音）" : "") +
+        '</div><div class="cc-sub">' +
+        esc(a.output_name || "未检测到输出设备") +
+        "</div></div>" +
+        '<button class="cc-mute-btn' +
+        (a.muted ? " on" : "") +
+        '" data-act="cc-mute-toggle" title="' +
+        (a.muted ? "取消静音" : "静音") +
+        '"' +
+        (audioDisabled ? " disabled" : "") +
+        ">" +
+        ic(a.muted ? "volumeOff" : "volume", 19, 1.9) +
+        "</button></div>" +
+        '<div class="cc-slider-row">' +
+        '<input type="range" min="0" max="100" step="1" value="' +
+        vol +
+        '" data-cc="volume"' +
+        (audioDisabled ? " disabled" : "") +
+        " />" +
+        '<span class="cc-volume-val">' +
+        vol +
+        "%</span></div>" +
+        '<div class="cc-device-row"><label>输出设备</label><select class="cc-select" data-cc="output-device"' +
+        (busy === "audio" ? " disabled" : "") +
+        ">" +
+        ccOptions(a.outputs, a.output_id) +
+        "</select></div>" +
+        '<div class="cc-device-row"><label>输入设备</label><select class="cc-select" data-cc="input-device"' +
+        (busy === "audio" ? " disabled" : "") +
+        ">" +
+        ccOptions(a.inputs, a.input_id) +
+        "</select>" +
+        '<button class="cc-mini-btn' +
+        (a.input_muted ? " on" : "") +
+        '" data-act="cc-input-mute-toggle" title="切换麦克风静音">' +
+        ic(a.input_muted ? "micOff" : "mic", 15, 1.9) +
+        "<span>" +
+        (a.input_muted ? "已静音" : "麦克风") +
+        "</span></button></div>" +
+        (a.error ? '<div class="cc-error">' + esc(a.error) + "</div>" : "") +
+        "</div>";
+    }
+
+    const scanning = busy === "scan";
+    const btDevices =
+      bt && bt.available && bt.enabled && bt.devices && bt.devices.length
+        ? '<div class="cc-device-list">' +
+          bt.devices
+            .map(
+              (d) =>
+                '<span class="cc-device-chip' +
+                (d.connected ? " on" : "") +
+                '"><span class="dot"></span>' +
+                esc(d.name) +
+                (d.connected ? " · 已连接" : "") +
+                "</span>"
+            )
+            .join("") +
+          "</div>"
+        : "";
+
     return (
       head +
       '<div class="panel-body cc-body">' +
+      '<div class="cc-section-title">连接</div>' +
+      '<div class="cc-connect-grid">' +
+      wifiCard +
+      btCard +
+      "</div>" +
+      '<div class="cc-section-title">声音</div>' +
+      audioCard +
+      '<div class="cc-section-head"><span class="cc-section-title">Wi-Fi 网络</span>' +
+      '<button class="btn" data-act="cc-wifi-scan"' +
+      (scanning || !w || !w.available ? " disabled" : "") +
+      ">" +
+      (scanning ? "扫描中…" : "扫描") +
+      "</button></div>" +
+      renderWifiListMarkup() +
+      (S.control.error ? '<div class="cc-error">' + esc(S.control.error) + "</div>" : "") +
+      (w && w.error && w.available ? '<div class="cc-error">' + esc(w.error) + "</div>" : "") +
+      (btDevices ? '<div class="cc-section-title">蓝牙设备</div>' + btDevices : "") +
       '<div class="cc-section-title">电源</div>' +
-      '<div class="cc-grid">' +
-      '<div class="cc-card"><div class="cc-icon">' +
+      '<div class="cc-card cc-battery"><div class="cc-icon">' +
       '<img class="cc-img mono" src="assets/harmony/battery.png" alt="" draggable="false" />' +
-      "</div><div class=\"cc-text\"><div class=\"cc-title\">" +
+      '</div><div class="cc-text"><div class="cc-title">' +
       (b.present ? "电池 " + b.percent + "%" : "台式机") +
       '</div><div class="cc-sub">' +
       (b.present
-        ? (b.charging ? "正在充电" : b.on_ac ? "已接通电源" : "使用电池供电")
+        ? b.charging
+          ? "正在充电"
+          : b.on_ac
+          ? "已接通电源"
+          : "使用电池供电"
         : "未检测到电池，电量入口已隐藏") +
       "</div></div></div>" +
-      "</div>" +
-      '<div class="cc-section-title">系统设置</div>' +
-      '<div class="cc-grid">' +
-      '<button class="cc-card" data-act="open-uri" data-uri="ms-settings:network-wifi"><div class="cc-icon">' +
-      '<img class="cc-img mono" src="assets/harmony/wifi.png" alt="" draggable="false" />' +
-      '</div><div class="cc-text"><div class="cc-title">Wi-Fi</div><div class="cc-sub">打开 Windows 网络设置</div></div></button>' +
-      '<button class="cc-card" data-act="open-uri" data-uri="ms-settings:bluetooth"><div class="cc-icon">' +
-      ic("bluetooth", 22, 1.8) +
-      '</div><div class="cc-text"><div class="cc-title">蓝牙</div><div class="cc-sub">打开 Windows 蓝牙设置</div></div></button>' +
-      '<button class="cc-card" data-act="open-uri" data-uri="ms-settings:sound"><div class="cc-icon">' +
-      '<img class="cc-img mono" src="assets/harmony/sound.png" alt="" draggable="false" />' +
-      '</div><div class="cc-text"><div class="cc-title">声音</div><div class="cc-sub">打开 Windows 声音设置</div></div></button>' +
-      "</div>" +
-      '<div class="cc-note">Wi‑Fi 列表与连接、蓝牙设备、音量、麦克风与音频输入输出控制正在接入；当前先通过系统设置调整。</div>' +
       "</div>"
     );
+  }
+
+  async function refreshControl(showLoading = true) {
+    const seq = ++S.control.seq;
+    if (showLoading) S.control.loading = true;
+    if (showLoading && S.panel === "control") renderPanel();
+    const [audioRes, wifiRes, btRes, shellRes] = await Promise.allSettled([
+      invoke("get_audio_state"),
+      invoke("get_wifi_state"),
+      invoke("get_bluetooth_state"),
+      invoke("get_shell_state"),
+    ]);
+    if (seq !== S.control.seq) return;
+    if (audioRes.status === "fulfilled") {
+      S.control.audio = audioRes.value;
+      S.control.audioError = "";
+    } else {
+      S.control.audioError = errText(audioRes.reason);
+    }
+    if (wifiRes.status === "fulfilled") S.control.wifi = wifiRes.value;
+    if (btRes.status === "fulfilled") S.control.bluetooth = btRes.value;
+    if (shellRes.status === "fulfilled") {
+      S.battery = shellRes.value.battery || null;
+      S.windows = shellRes.value.windows || [];
+    }
+    S.control.loading = false;
+    if (S.panel === "control") renderPanel();
+  }
+
+  async function endControlInteraction() {
+    if (!S.control.passwordFocus) return;
+    S.control.passwordFocus = false;
+    try {
+      await invoke("end_interaction");
+    } catch {
+      /* ignore */
+    }
+  }
+
+  async function scanWifi() {
+    if (S.control.busy) return;
+    S.control.busy = "scan";
+    S.control.error = "";
+    renderPanel();
+    try {
+      S.control.wifi = await invoke("scan_wifi");
+    } catch (err) {
+      S.control.error = errText(err);
+      toast(S.control.error);
+    } finally {
+      S.control.busy = "";
+      if (S.panel === "control") renderPanel();
+    }
+  }
+
+  async function connectWifi(ssid, password) {
+    if (!ssid || S.control.busy) return;
+    S.control.busy = "wifi";
+    S.control.error = "";
+    renderPanel();
+    try {
+      const st = await invoke("connect_wifi", { ssid, password: password || null });
+      S.control.wifi = st;
+      S.control.wifiPrompt = "";
+      S.control.wifiPassword = "";
+      await endControlInteraction();
+      if (st.error) toast(st.error);
+      else toast("已连接到 " + st.ssid);
+    } catch (err) {
+      const msg = errText(err);
+      S.control.error = msg;
+      toast(msg);
+    } finally {
+      S.control.busy = "";
+      if (S.panel === "control") renderPanel();
+    }
+  }
+
+  async function disconnectWifi() {
+    if (S.control.busy) return;
+    S.control.busy = "wifi";
+    S.control.error = "";
+    renderPanel();
+    try {
+      S.control.wifi = await invoke("disconnect_wifi");
+      toast("已断开 Wi-Fi");
+    } catch (err) {
+      S.control.error = errText(err);
+      toast(S.control.error);
+    } finally {
+      S.control.busy = "";
+      if (S.panel === "control") renderPanel();
+    }
+  }
+
+  async function toggleBluetooth() {
+    const bt = S.control.bluetooth;
+    if (!bt || !bt.available || bt.state === "disabled" || S.control.busy) return;
+    S.control.busy = "bt";
+    S.control.error = "";
+    renderPanel();
+    try {
+      S.control.bluetooth = await invoke("set_bluetooth_enabled", { enabled: !bt.enabled });
+      toast(S.control.bluetooth.enabled ? "蓝牙已开启" : "蓝牙已关闭");
+    } catch (err) {
+      S.control.error = errText(err);
+      toast(S.control.error);
+    } finally {
+      S.control.busy = "";
+      if (S.panel === "control") renderPanel();
+    }
+  }
+
+  async function saveVolume(value) {
+    if (!S.control.audio) return;
+    const vol = Math.max(0, Math.min(100, Number(value) || 0));
+    try {
+      const st = await invoke("set_volume", { volume: vol });
+      S.control.audio = { ...S.control.audio, ...st };
+    } catch (err) {
+      toast(errText(err));
+    } finally {
+      S.control.volumeDragging = false;
+    }
+  }
+
+  /* ------------------------------------------------------------------ notifications */
+
+  function notifTime(ts) {
+    if (!ts) return "";
+    const d = new Date(ts * 1000);
+    if (Number.isNaN(d.getTime())) return "";
+    const now = new Date();
+    const diff = Math.max(0, Math.floor((now.getTime() - d.getTime()) / 1000));
+    if (diff < 60) return "刚刚";
+    if (diff < 3600) return Math.floor(diff / 60) + " 分钟前";
+    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+    const day = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+    const dayDiff = Math.round((today - day) / 86400000);
+    const hm = pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+    if (dayDiff === 0) return hm;
+    if (dayDiff === 1) return "昨天 " + hm;
+    if (d.getFullYear() === now.getFullYear()) {
+      return d.getMonth() + 1 + "月" + d.getDate() + "日 " + hm;
+    }
+    return d.getFullYear() + "/" + (d.getMonth() + 1) + "/" + d.getDate();
+  }
+
+  function groupedNotifications() {
+    const map = new Map();
+    for (const n of S.notif.items || []) {
+      const key = String(n.app_id || n.app_name || "unknown").toLowerCase();
+      let g = map.get(key);
+      if (!g) {
+        g = {
+          key,
+          app_id: n.app_id || "",
+          app_name: n.app_name || "系统通知",
+          items: [],
+        };
+        map.set(key, g);
+      }
+      g.items.push(n);
+    }
+    const groups = Array.from(map.values());
+    groups.forEach((g) => g.items.sort((a, b) => (b.created || 0) - (a.created || 0)));
+    groups.sort(
+      (a, b) => (b.items[0]?.created || 0) - (a.items[0]?.created || 0)
+    );
+    return groups;
+  }
+
+  function renderNotificationsMarkup() {
+    const n = S.notif;
+    const head =
+      '<div class="panel-head"><div class="panel-title">通知中心<small>' +
+      (n.items.length ? n.items.length + " 条" : "") +
+      '</small></div><div class="panel-head-actions">' +
+      '<button class="btn" data-act="notif-refresh">刷新</button>' +
+      (n.items.length ? '<button class="btn" data-act="notif-clear">清空</button>' : "") +
+      '<button class="icon-btn" data-act="close-panel" title="关闭">' +
+      ic("close", 15, 2) +
+      "</button></div></div>";
+
+    if (n.status === "denied" || n.status === "unavailable") {
+      const denied = n.status === "denied";
+      return (
+        head +
+        '<div class="panel-body notif-body"><div class="notif-guide">' +
+        '<div class="notif-guide-icon"><img class="mono" src="assets/harmony/bell.png" alt="" draggable="false" /></div>' +
+        "<h3>" +
+        (denied ? "尚未获得通知访问权限" : "无法读取 Windows 通知") +
+        "</h3>" +
+        "<p>" +
+        (denied
+          ? "RecluseDock 需要系统通知访问权限才能在这里显示通知。请前往“设置 → 系统 → 通知”确认通知已开启，并允许应用访问通知，然后点击重试。"
+          : "当前系统无法提供通知列表。请确认 Windows 通知已开启后重试。") +
+        "</p>" +
+        (n.error ? '<div class="notif-error">' + esc(n.error) + "</div>" : "") +
+        '<div class="notif-guide-actions">' +
+        '<button class="btn primary" data-act="open-uri" data-uri="ms-settings:notifications">打开通知设置</button>' +
+        '<button class="btn" data-act="notif-retry">重试</button>' +
+        "</div></div></div>"
+      );
+    }
+
+    if (n.status === "unspecified" || n.status === "unknown") {
+      return (
+        head +
+        '<div class="panel-body notif-body"><div class="notif-guide">' +
+        '<div class="notif-guide-icon"><img class="mono" src="assets/harmony/bell.png" alt="" draggable="false" /></div>' +
+        "<h3>允许访问通知</h3>" +
+        "<p>RecluseDock 需要读取 Windows 通知，才能在这里显示系统与应用通知。点击下方按钮授权。</p>" +
+        '<div class="notif-guide-actions">' +
+        '<button class="btn primary" data-act="notif-retry">允许访问通知</button>' +
+        "</div></div></div>"
+      );
+    }
+
+    if (n.loading && !n.items.length) {
+      return (
+        head +
+        '<div class="panel-body notif-body"><div class="notif-empty"><span class="spinner"></span> 正在读取通知…</div></div>'
+      );
+    }
+
+    if (!n.items.length) {
+      return (
+        head +
+        '<div class="panel-body notif-body"><div class="notif-empty">' +
+        '<div class="notif-empty-icon"><span class="notif-empty-glyph"></span></div>' +
+        "<h3>暂无通知</h3>" +
+        "<p>新的系统或应用通知会显示在这里。</p>" +
+        "</div></div>"
+      );
+    }
+
+    const groups = groupedNotifications();
+    const body = groups
+      .map((g) => {
+        const items = g.items
+          .map(
+            (it) =>
+              '<button class="notif-item" data-act="notif-open" data-id="' +
+              esc(String(it.id)) +
+              '" data-app-id="' +
+              esc(it.app_id || "") +
+              '" title="打开 ' +
+              esc(g.app_name) +
+              '">' +
+              '<div class="notif-item-title">' +
+              esc(it.title || "通知") +
+              "</div>" +
+              (it.body ? '<div class="notif-item-body">' + esc(it.body) + "</div>" : "") +
+              '<div class="notif-item-time">' +
+              esc(notifTime(it.created)) +
+              "</div></button>"
+          )
+          .join("");
+        return (
+          '<div class="notif-group">' +
+          '<div class="notif-group-head">' +
+          '<span class="notif-app-avatar" style="--tint:' +
+          tintFor(g.app_id || g.app_name) +
+          '">' +
+          esc(initialOf(g.app_id || g.app_name, g.app_name)) +
+          "</span>" +
+          '<span class="notif-app-name">' +
+          esc(g.app_name) +
+          "</span>" +
+          '<span class="notif-app-count">' +
+          g.items.length +
+          "</span>" +
+          "</div>" +
+          items +
+          "</div>"
+        );
+      })
+      .join("");
+    return (
+      head +
+      '<div class="panel-body notif-body">' +
+      body +
+      (n.error ? '<div class="notif-error">' + esc(n.error) + "</div>" : "") +
+      "</div>"
+    );
+  }
+
+  async function refreshNotifications(requestAccess = false) {
+    const seq = ++S.notif.seq;
+    S.notif.loading = true;
+    if (S.panel === "notifications") renderPanel();
+    try {
+      const snap = await invoke("get_notifications", {
+        requestAccess: !!requestAccess,
+      });
+      if (seq !== S.notif.seq) return;
+      S.notif.status = snap.status || "unavailable";
+      S.notif.items = Array.isArray(snap.items) ? snap.items : [];
+      S.notif.error = snap.error || "";
+    } catch (err) {
+      if (seq === S.notif.seq) {
+        S.notif.status = "unavailable";
+        S.notif.items = [];
+        S.notif.error = errText(err);
+      }
+    } finally {
+      if (seq === S.notif.seq) {
+        S.notif.loading = false;
+        if (S.panel === "notifications") renderPanel();
+      }
+    }
   }
 
   /* ------------------------------------------------------------------ settings */
@@ -724,12 +1355,14 @@
       "添加目录</button></div></div>" +
       "</div>" +
 
-      '<div class="set-group"><div class="set-group-title">形态 B（开发中）</div>' +
-      '<div class="set-row"><div class="set-text"><div class="set-label">顶部状态栏形态</div><div class="set-desc">顶部左侧通知中心、顶部右侧时间与状态区；底部保留开始/搜索与 Dock。该形态将在下一阶段启用。</div></div><div class="set-tail"><div class="segmented">' +
+      '<div class="set-group"><div class="set-group-title">形态</div>' +
+      '<div class="set-row"><div class="set-text"><div class="set-label">栏形态布局</div><div class="set-desc">形态 A：底部一体化栏；形态 B：顶部状态栏（通知中心 + 时间 / 托盘 / 控制中心）+ 底部开始 / 搜索与 Dock。</div></div><div class="set-tail"><div class="segmented">' +
       '<button class="' +
       (s.mode !== "b" ? "on" : "") +
-      '" disabled>形态 A</button>' +
-      '<button disabled>形态 B</button>' +
+      '" data-act="set-setting" data-key="mode" data-value="a">形态 A</button>' +
+      '<button class="' +
+      (s.mode === "b" ? "on" : "") +
+      '" data-act="set-setting" data-key="mode" data-value="b">形态 B</button>' +
       "</div></div></div>" +
       "</div>" +
 
@@ -756,7 +1389,9 @@
   function renderPanel() {
     const panel = $("#panel");
     const stage = $("#stage");
+    const zone = $("#panel-zone");
     if (!panel || !stage) return;
+    if (zone) zone.dataset.panel = S.panel || "";
     if (!S.panel) {
       document.body.classList.remove("panel-open");
       panel.hidden = true;
@@ -787,6 +1422,9 @@
         break;
       case "tray":
         html = renderTrayMarkup();
+        break;
+      case "notifications":
+        html = renderNotificationsMarkup();
         break;
       default:
         html = "";
@@ -912,6 +1550,15 @@
 
   /* ------------------------------------------------------------------ system tray mirror */
 
+  // In mode A the bottom dock owns the tray mirror; in mode B the top bar
+  // does. Keeping only one surface polling avoids doubling UIA captures.
+  function trayOwner() {
+    if (!S.config.settings || S.config.settings.tray_mirror === false) return false;
+    return IS_TOPBAR
+      ? S.config.settings.mode === "b"
+      : S.config.settings.mode !== "b";
+  }
+
   function trayIconMarkup(t, withLabel) {
     const icon = t.icon
       ? '<img src="' + t.icon + '" alt="" draggable="false" />'
@@ -932,8 +1579,7 @@
   function renderTrayMirror() {
     const mirror = $("#tray-mirror");
     if (!mirror) return;
-    const enabled = S.config.settings && S.config.settings.tray_mirror !== false;
-    if (!enabled || (!S.tray.icons.length && !S.tray.hasOverflow)) {
+    if (!trayOwner() || (!S.tray.icons.length && !S.tray.hasOverflow)) {
       mirror.hidden = true;
       mirror.innerHTML = "";
       return;
@@ -950,7 +1596,7 @@
   }
 
   async function refreshTray(probeHidden = false) {
-    if (!S.config.settings || S.config.settings.tray_mirror === false) {
+    if (!trayOwner()) {
       renderTrayMirror();
       return;
     }
@@ -1158,12 +1804,21 @@
     const s = cfg.settings;
     if (!s.hover_preview) hidePreviewNow();
     document.body.dataset.theme = s.theme === "dark" ? "dark" : "light";
-    document.body.classList.toggle("capsule", s.bar_form === "capsule");
+    document.body.classList.toggle("mode-b", s.mode === "b");
+    if (!IS_TOPBAR) document.body.classList.toggle("capsule", s.bar_form === "capsule");
     document.documentElement.style.setProperty("--icon-size", Number(s.icon_size || 44) + "px");
     document.documentElement.style.setProperty("--hover-scale", s.hover_zoom === false ? "1" : "1.1");
+    if (IS_TOPBAR) {
+      if (s.mode !== "b" && S.panel) closePanel();
+    } else if (
+      s.mode === "b" &&
+      (S.panel === "calendar" || S.panel === "control" || S.panel === "tray")
+    ) {
+      closePanel();
+    }
     renderDock();
     updateSearchBar();
-    if (s.tray_mirror === false) {
+    if (!trayOwner()) {
       S.tray.icons = [];
       S.tray.hidden = [];
       S.tray.hasOverflow = false;
@@ -1214,8 +1869,11 @@
 
   async function openPanel(name) {
     if (S.panel === name) return;
+    if (IS_TOPBAR && (name === "search" || name === "drawer" || name === "settings")) return;
+    if (!IS_TOPBAR && name === "notifications") return;
     hidePreviewNow();
     if (S.panel === "search" && name !== "search") await leaveSearch();
+    if (S.panel === "control" && name !== "control") await endControlInteraction();
     S.panel = name;
     if (name === "calendar") S.calView = monthStart(new Date());
     renderPanel();
@@ -1235,12 +1893,23 @@
     if (name === "tray") {
       refreshTray(true);
     }
+    if (name === "notifications") {
+      const ask =
+        !S.notif.requested &&
+        (S.notif.status === "unknown" || S.notif.status === "unspecified");
+      S.notif.requested = true;
+      refreshNotifications(ask);
+    }
+    if (name === "control") {
+      refreshControl(true);
+    }
   }
 
   async function closePanel() {
     const prev = S.panel;
     if (!prev) return;
     if (prev === "search") await leaveSearch();
+    if (prev === "control") await endControlInteraction();
     S.panel = null;
     renderPanel();
     updateSearchBar();
@@ -1298,6 +1967,89 @@
         if (S.panel === "control") await closePanel();
         else await openPanel("control");
         break;
+      case "cc-refresh":
+        await refreshControl(false);
+        break;
+      case "cc-mute-toggle": {
+        const a = S.control.audio;
+        if (!a || S.control.busy) break;
+        S.control.busy = "audio";
+        S.control.error = "";
+        try {
+          S.control.audio = await invoke("set_muted", { muted: !a.muted });
+        } catch (err) {
+          S.control.error = errText(err);
+          toast(S.control.error);
+        } finally {
+          S.control.busy = "";
+          if (S.panel === "control") renderPanel();
+        }
+        break;
+      }
+      case "cc-input-mute-toggle": {
+        const a = S.control.audio;
+        if (!a || S.control.busy) break;
+        S.control.busy = "audio";
+        S.control.error = "";
+        try {
+          S.control.audio = await invoke("set_input_muted", { muted: !a.input_muted });
+        } catch (err) {
+          S.control.error = errText(err);
+          toast(S.control.error);
+        } finally {
+          S.control.busy = "";
+          if (S.panel === "control") renderPanel();
+        }
+        break;
+      }
+      case "cc-bt-toggle":
+        await toggleBluetooth();
+        break;
+      case "cc-wifi-scan":
+        await scanWifi();
+        break;
+      case "cc-wifi-disconnect":
+        await disconnectWifi();
+        break;
+      case "cc-wifi-pick": {
+        const ssid = el.dataset.ssid || "";
+        const secured = el.dataset.secured === "1";
+        const hasProfile = el.dataset.profile === "1";
+        if (!ssid) break;
+        if (secured && !hasProfile) {
+          S.control.wifiPrompt = ssid;
+          S.control.wifiPassword = "";
+          S.control.error = "";
+          if (!S.control.passwordFocus) {
+            try {
+              await invoke("begin_interaction");
+              S.control.passwordFocus = true;
+            } catch {
+              /* ignore */
+            }
+          }
+          renderPanel();
+          setTimeout(() => {
+            const inp = document.querySelector('[data-cc="wifi-password"]');
+            if (inp) inp.focus();
+          }, 40);
+        } else {
+          await connectWifi(ssid, null);
+        }
+        break;
+      }
+      case "cc-wifi-connect-password": {
+        const ssid = el.dataset.ssid || S.control.wifiPrompt;
+        await connectWifi(ssid, S.control.wifiPassword);
+        break;
+      }
+      case "cc-wifi-cancel":
+        S.control.wifiPrompt = "";
+        S.control.wifiPassword = "";
+        S.control.error = "";
+        await endControlInteraction();
+        if (S.panel === "control") renderPanel();
+        break;
       case "close-panel":
         await closePanel();
         break;
@@ -1311,6 +2063,40 @@
       case "tray-click":
         await forwardTrayClick(el.dataset.id, "left");
         break;
+      case "notif-toggle":
+        if (S.panel === "notifications") await closePanel();
+        else await openPanel("notifications");
+        break;
+      case "notif-refresh":
+        await refreshNotifications(false);
+        break;
+      case "notif-retry":
+        S.notif.requested = true;
+        await refreshNotifications(true);
+        break;
+      case "notif-clear": {
+        try {
+          const snap = await invoke("clear_notifications");
+          S.notif.status = snap.status || S.notif.status;
+          S.notif.items = Array.isArray(snap.items) ? snap.items : [];
+          S.notif.error = snap.error || "";
+        } catch (err) {
+          S.notif.error = errText(err);
+        }
+        if (S.panel === "notifications") renderPanel();
+        break;
+      }
+      case "notif-open": {
+        const appId = el.dataset.appId || "";
+        try {
+          await invoke("activate_notification", { appId });
+          await closePanel();
+        } catch (err) {
+          S.notif.error = errText(err);
+          if (S.panel === "notifications") renderPanel();
+        }
+        break;
+      }
       case "cal-prev":
         S.calView = new Date(S.calView.getFullYear(), S.calView.getMonth() - 1, 1);
         renderPanel();
@@ -1467,7 +2253,50 @@
     });
   }
 
+  document.addEventListener("input", (ev) => {
+    const cc = ev.target.closest("[data-cc]");
+    if (!cc) return;
+    const key = cc.dataset.cc;
+    if (key === "volume") {
+      const val = Number(cc.value);
+      const label = cc.parentElement ? cc.parentElement.querySelector(".cc-volume-val") : null;
+      if (label) label.textContent = Math.round(val) + "%";
+      S.control.volumeDragging = true;
+      clearTimeout(S.control.volumeTimer);
+      S.control.volumeTimer = setTimeout(() => saveVolume(val), 160);
+    } else if (key === "wifi-password") {
+      S.control.wifiPassword = cc.value;
+    }
+  });
+
   document.addEventListener("change", async (ev) => {
+    const cc = ev.target.closest("[data-cc]");
+    if (cc) {
+      const key = cc.dataset.cc;
+      if (key === "volume") {
+        clearTimeout(S.control.volumeTimer);
+        await saveVolume(Number(cc.value));
+      } else if (key === "output-device" || key === "input-device") {
+        const direction = key === "output-device" ? "output" : "input";
+        const id = cc.value;
+        if (S.control.busy || !id) return;
+        S.control.busy = "audio";
+        S.control.error = "";
+        renderPanel();
+        try {
+          const st = await invoke("set_default_audio_device", { id, direction });
+          S.control.audio = st;
+          toast(direction === "output" ? "已切换输出设备" : "已切换输入设备");
+        } catch (err) {
+          S.control.error = errText(err);
+          toast(S.control.error);
+        } finally {
+          S.control.busy = "";
+          if (S.panel === "control") renderPanel();
+        }
+      }
+      return;
+    }
     const range = ev.target.closest("[data-range]");
     if (range) {
       const key = range.dataset.range;
@@ -1504,6 +2333,17 @@
         ev.preventDefault();
         closePanel();
       }
+      return;
+    }
+    if (
+      ev.key === "Enter" &&
+      ev.target &&
+      ev.target.matches &&
+      ev.target.matches('[data-cc="wifi-password"]')
+    ) {
+      ev.preventDefault();
+      const ssid = S.control.wifiPrompt;
+      if (ssid) connectWifi(ssid, S.control.wifiPassword);
       return;
     }
     if (S.panel !== "search") return;
@@ -1567,6 +2407,7 @@
     listen("search-progress", (ev) => onSearchProgress(ev.payload));
     listen("config-changed", (ev) => applyConfig(ev.payload));
     listen("tray-action", (ev) => {
+      if (IS_TOPBAR) return;
       const action = ev.payload;
       if (action === "search") openPanel("search");
       else if (action === "drawer") openPanel("drawer");
@@ -1574,6 +2415,7 @@
       else if (action === "restore-taskbar") refreshState();
     });
     listen("tauri://drag-drop", async (ev) => {
+      if (IS_TOPBAR) return;
       const p = ev.payload || {};
       const paths = Array.isArray(p.paths) ? p.paths : [];
       if (!paths.length) return;
@@ -1607,7 +2449,43 @@
 
   /* ------------------------------------------------------------------ boot */
 
+  // In mode B the same page runs in the "topbar" window. It reuses the #bar /
+  // #panel / #tray-mirror / #clock-btn / #control-btn ids so the panel and
+  // tray logic works unchanged; only the layout differs (bar at the top, panel
+  // below it, notification bell on the left).
+  function buildTopbarSurface() {
+    document.body.dataset.surface = "topbar";
+    document.title = "RecluseDock Topbar";
+    const stage = $("#stage");
+    if (!stage) return;
+    stage.classList.add("topbar-stage");
+    stage.innerHTML =
+      '<div id="bar-row" class="bar-row topbar-row">' +
+      '<div id="bar" class="bar topbar glass">' +
+      '<div class="bar-left">' +
+      '<button id="notif-btn" class="notif-btn no-drag" data-act="notif-toggle" title="通知中心">' +
+      '<span class="notif-glyph"></span>' +
+      "</button>" +
+      "</div>" +
+      '<div class="bar-center"></div>' +
+      '<div class="bar-right">' +
+      '<div id="tray-mirror" class="tray-mirror" hidden></div>' +
+      '<button id="clock-btn" class="clock-btn no-drag" data-act="calendar-toggle" title="时间和日历">' +
+      '<span class="clock-time">--:--</span>' +
+      '<span class="clock-date"></span>' +
+      "</button>" +
+      '<button id="control-btn" class="round-btn no-drag" data-act="control-toggle" title="控制中心"></button>' +
+      "</div>" +
+      "</div>" +
+      "</div>" +
+      '<div id="panel-zone" class="panel-zone topbar-panel-zone">' +
+      '<div id="panel" class="panel glass" role="dialog" hidden></div>' +
+      "</div>";
+  }
+
   async function boot() {
+    if (IS_TOPBAR) buildTopbarSurface();
+    else document.body.dataset.surface = "dock";
     paintStaticIcons();
     bindStage();
     bindDockHover();
@@ -1615,15 +2493,20 @@
     bindSearchInput();
     bindTauriEvents();
     await refreshState();
-    refreshTray(false);
+    if (trayOwner()) refreshTray(false);
     clockTick();
     setInterval(clockTick, 1000);
-    setInterval(refreshWindows, 1600);
+    if (!IS_TOPBAR) setInterval(refreshWindows, 1600);
     setInterval(() => {
-      if (!S.tray.loading && S.config.settings && S.config.settings.tray_mirror !== false) {
+      if (!S.tray.loading && trayOwner()) {
         refreshTray(false);
       }
     }, 7000);
+    setInterval(() => {
+      if (S.panel === "notifications" && !S.notif.loading && S.notif.status === "allowed") {
+        refreshNotifications(false);
+      }
+    }, 5000);
     setTimeout(() => applyFit(true), 120);
     document.body.classList.add("ready");
   }
@@ -1640,6 +2523,8 @@
     closePanel,
     refreshState,
     refreshTray,
+    refreshNotifications,
+    surface: IS_TOPBAR ? "topbar" : "dock",
     state: () => S,
   };
 })();

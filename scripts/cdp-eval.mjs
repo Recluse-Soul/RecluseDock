@@ -10,7 +10,11 @@ if (!expression) {
 }
 
 const targets = await fetch(`http://127.0.0.1:${port}/json`).then((r) => r.json());
-const page = targets.find((t) => t.type === "page");
+const want = process.env.CDP_TARGET || "";
+const pages = targets.filter((t) => t.type === "page");
+const page =
+  pages.find((t) => !want || t.title === want) ||
+  pages.find((t) => (t.title || "").includes(want) || (t.url || "").includes(want));
 if (!page || !page.webSocketDebuggerUrl) {
   console.error("no page target found:", JSON.stringify(targets));
   process.exit(3);
