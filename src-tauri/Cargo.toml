@@ -46,6 +46,7 @@ windows-sys = { version = "0.59", features = [
 image = { version = "0.25", default-features = false, features = ["png"] }
 flate2 = "1.2"
 quick-xml = "0.43"
+pdf-extract = "0.12"
 base64 = "0.22"
 walkdir = "2"
 rfd = "0.15"

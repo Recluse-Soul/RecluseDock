@@ -5,6 +5,7 @@ mod commands;
 mod config;
 mod notifications;
 mod office;
+mod pdf;
 mod preview;
 mod search;
 mod taskbar;

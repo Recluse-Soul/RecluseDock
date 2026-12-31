@@ -3,7 +3,7 @@
 > 交接时间：2026-12-31 09:50（Asia/Shanghai）  
 > 项目目录：`D:\A-Zhao\Recluse\RecluseDock`  
 > 目标 ID：`goal-2360683a-bb43-409f-9874-1fc4019f1257`（已按用户要求暂停，phase = paused，revision 8）  
-> 本节点：**P0 与 P1 全部完成；P2 发布准备已完成并打本地标签 v0.1.0（推送待网络恢复）；新增 Office Open XML 正文搜索、搜索结果应用固定到 Dock、Store 应用运行状态与切换。**
+> 本节点：**P0 与 P1 全部完成；P2 发布准备已完成并推送 v0.1.0 标签；新增 Office Open XML 与 PDF 正文搜索、搜索结果应用固定到 Dock、Store 应用运行状态与切换。**
 
 ---
 
@@ -15,7 +15,7 @@
    - 发布构建：[release/reclusedock.exe](D:/A-Zhao/Recluse/RecluseDock/src-tauri/target/release/reclusedock.exe)（约 11.5 MB，前端资源已嵌入；改 `ui/` 后必须重新构建）。
 3. 应用当前**未运行**；原生 Windows 任务栏**已恢复可见**；接管日志已删除；用户配置已重置为首次运行状态（见第 10 节）。
 4. 已实现并验证：底部栏与胶囊形态、开始按钮唤起原生开始菜单、自绘搜索（应用/文件名/文本内容）、九宫格抽屉、固定项启动/切换/最小化/运行圆点、日历、深浅主题、**DWM 实时悬停预览**、**Windows 11 托盘镜像（可见图标 + 溢出区 + 左键/右键转发）**、**形态 B 顶部栏 + 通知中心（WinRT UserNotificationListener）**、**控制中心真实能力（Core Audio 音量/静音/麦克风/音频输入输出切换、WLAN API Wi‑Fi 扫描/连接/断开、WinRT 蓝牙开关与已配对设备）**、**设置补齐（图标名称标签、自动隐藏、全屏时隐藏，以及 `search_roots`/`clock_seconds`/`show_running_dot` 联通）**、**搜索增强（Store 应用启动与图标提取、`.lnk`/AUMID 别名匹配、文件搜索排除优化）**、任务栏接管与恢复、自启动注册、托盘菜单、单实例。
-5. P1 已全部完成；后续可选/遗留：通知中心清空按钮与权限拒绝场景未实测；Wi‑Fi 新网络密码连接与蓝牙开关未做破坏性实测；旧版二进制 Office（doc/xls/ppt）与 PDF 内容解析未实现；多显示器托盘不镜像（仅主屏，副屏任务栏保持可见）。
+5. P1 已全部完成；后续可选/遗留：通知中心清空按钮与权限拒绝场景未实测；Wi‑Fi 新网络密码连接与蓝牙开关未做破坏性实测；旧版二进制 Office（doc/xls/ppt）内容解析未实现；多显示器托盘不镜像（仅主屏，副屏任务栏保持可见）。
 6. 工程化基线已完成：README、git 基线提交（`c6b0b89`）、`cargo build` 0 warning、`cargo test --lib` 4/4、`smoke-m1.mjs` 15/15。后续优先级见第 8 节。
 
 ---
@@ -409,7 +409,7 @@ cd D:\A-Zhao\Recluse\RecluseDock
 - `.lnk` 图标：`get_icon` 读取开始菜单 `飞书.lnk` 返回 data URL（1542 字符）。
 - 别名匹配：`search_apps("feishu")` → 飞书；`search_apps("notepad")` → Notepad++、记事本；`search_apps("calculator")` → 计算器；`search_apps("store")` → Microsoft Store；`search_apps("记事本")` 仍命中记事本。
 - Store 应用启动：`open_result("shell:AppsFolder\\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App")` 返回 launched，`CalculatorApp` 进程启动并出现可见 `ApplicationFrameWindow` 窗口“计算器”；测试后已关闭计算器进程。
-- 未实现（后续已补 Office Open XML，见 4.10）：旧版二进制 Office（doc/xls/ppt）与 PDF 内容解析；Wi‑Fi/蓝牙等未涉及。
+- 未实现（后续已补 Office Open XML 与 PDF，见 4.10 / 4.13）：旧版二进制 Office（doc/xls/ppt）内容解析；Wi‑Fi/蓝牙等未涉及。
 
 ### 4.8 托盘镜像精修（P1 第 8 项，2026-12-30 18:00–18:14）
 
@@ -506,6 +506,26 @@ cd D:\A-Zhao\Recluse\RecluseDock
 - 实机：固定计算器（`shell:AppsFolder\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App`）→ 首次点击 `launched` → `list_windows` 返回 `ApplicationFrameWindow` 且 `aumid` 正确 → Dock 项为 `dock-item running foreground` → 第二次点击 `minimized`（窗口最小化）→ 第三次点击 `activated`（窗口恢复并前台）。测试后关闭计算器窗口、移除固定项。
 - `smoke-m1.mjs`：15/15；`cargo test --lib --offline`：9/9。
 
+### 4.13 PDF 正文搜索（2026-12-31 11:00–11:15）
+
+**实现**
+- `Cargo.toml` 新增 `pdf-extract = "0.12"`（含 lopdf 等传递依赖）。
+- 新增 `src-tauri/src/pdf.rs`：
+  - `extract_pdf_text(path)` 限制 PDF 文件 32MB、提取文本约 60 万字符；
+  - 用 `catch_unwind(AssertUnwindSafe(...))` 包裹 `pdf_extract::extract_text`，防止损坏/恶意 PDF 触发 panic 终止搜索线程；
+  - 新增单测 `extracts_text_from_minimal_pdf`（内存生成最小合法 PDF 并验证文本提取）。
+- `lib.rs` 注册 `mod pdf;`。
+- `search.rs`：`skip_content_ext` 移除 `pdf`；`content_match` 对 `pdf` 走 `pdf::extract_pdf_text`；单测更新（`pdf` 不再跳过，`doc/xls/ppt` 仍跳过）。
+
+**验证**
+- `cargo test --lib`：10/10 通过。
+- 实机：生成最小合法 PDF `_smoke/pdf-probe-20261231/probe.pdf`，配置 `search_roots` 后搜索 `harmony-pdf-probe` 命中 `matched:"content"`，snippet 为 `harmony-pdf-probe-123 PDF content search works`；同目录放入损坏 `bad.pdf` 后搜索不崩溃、仍正常命中 probe.pdf。
+- 冒烟 `smoke-m1.mjs`：15/15；Debug/Release 构建 0 warning。
+- 测试后已清空 `search_roots`、删除探针目录。
+
+**限制**
+- 仅提取 PDF 文本层，扫描版/图片型 PDF 需 OCR 无法命中；加密 PDF 若无法自动解密会跳过；提取依赖 `pdf-extract` 对字体的解析质量，复杂排版/特殊编码可能提取不全。
+
 ---
 
 ## 5. 已验证 / 未验证清单
@@ -538,7 +558,7 @@ cd D:\A-Zhao\Recluse\RecluseDock
 - 自启动注册表写入后的实际重启登录未验证。
 - 拖拽文件添加、中文 IME 搜索选词未本轮重测；Store 应用（`shell:AppsFolder`）实际启动与 `.lnk` 解析已在搜索增强阶段实测（见 4.7）。
 - 通知中心 `clear_notifications` 与权限拒绝场景未实测；控制中心 Wi‑Fi 实际连接/断开与蓝牙开关切换未做破坏性实测。
-- 搜索增强：已支持 `.docx` / `.xlsx` / `.pptx` 正文（见 4.10）；旧版 `.doc`/`.xls`/`.ppt` 与 PDF 内容解析未实现；Store 应用图标 PIDL 提取依赖 `shell:AppsFolder` 解析，个别未注册/损坏的 AUMID 仍回退字母图标；搜索别名为前缀/包含匹配，未做拼音或模糊纠错。
+- 搜索增强：已支持 `.docx` / `.xlsx` / `.pptx` 正文（见 4.10）与 PDF 文本（见 4.13）；旧版 `.doc`/`.xls`/`.ppt` 内容解析未实现；Store 应用图标 PIDL 提取依赖 `shell:AppsFolder` 解析，个别未注册/损坏的 AUMID 仍回退字母图标；搜索别名为前缀/包含匹配，未做拼音或模糊纠错。
 
 ---
 
@@ -640,7 +660,7 @@ cd D:\A-Zhao\Recluse\RecluseDock
    - 遗留：自动隐藏锁定不覆盖所有输入场景；全屏检测仅前台窗口、未做多显示器验证。
 7. **搜索增强** — ✅ 已完成（见 4.7）
    - Store 应用 `shell:AppsFolder` 启动已实测；`.lnk` 目标与 AUMID 别名匹配；Store 应用 PIDL 图标与 `.lnk` 目标图标回退；文件搜索跳过隐藏/系统目录与二进制扩展，内容读取限制为 512KB。
-   - 遗留：旧版二进制 Office 与 PDF 内容解析未实现（Office Open XML 已在 4.10 补齐）；Store 应用固定入口已在 4.11 补齐。
+   - 遗留：旧版二进制 Office 内容解析未实现（Office Open XML 已在 4.10、PDF 已在 4.13 补齐）；Store 应用固定入口已在 4.11 补齐。
 8. **托盘镜像精修** — ✅ 已完成（见 4.8）
    - 轮询节流（接管 30 秒、面板打开暂停、点击后单次刷新）降低后台抓取闪烁；右键在接管/非接管下等待菜单关闭后收尾；溢出区稳定等待 + 捕获重试修复隐藏图标缺图与点击失败；明确多显示器限制（仅主屏镜像，接管只隐藏主任务栏）。
    - 遗留：接管下后台刷新仍会短暂显示任务栏；视觉仍为方形截图；个别无名称系统图标右键弹出物需 Esc 结束；多显示器未实机验证。
@@ -677,6 +697,7 @@ cd D:\A-Zhao\Recluse\RecluseDock
 | [src-tauri/tauri.conf.json](D:/A-Zhao/Recluse/RecluseDock/src-tauri/tauri.conf.json) | 双窗口配置：`dock` + `topbar`（均透明无边框置顶 skipTaskbar） |
 | [src-tauri/capabilities/default.json](D:/A-Zhao/Recluse/RecluseDock/src-tauri/capabilities/default.json) | Tauri capability：`windows: ["dock","topbar"]`，`core:default` |
 | [src-tauri/src/office.rs](D:/A-Zhao/Recluse/RecluseDock/src-tauri/src/office.rs) | **本轮新增**：Office Open XML（docx/xlsx/pptx）ZIP/XML 正文提取与单测 |
+| [src-tauri/src/pdf.rs](D:/A-Zhao/Recluse/RecluseDock/src-tauri/src/pdf.rs) | **本轮新增**：PDF 文本提取（`pdf-extract`）、panic 保护与单测 |
 | [src-tauri/Cargo.toml](D:/A-Zhao/Recluse/RecluseDock/src-tauri/Cargo.toml) | 依赖与 features（含 WinRT 通知、ApplicationModel、Win32_System_WinRT、flate2、quick-xml） |
 | [ui/app.js](D:/A-Zhao/Recluse/RecluseDock/ui/app.js) | 全部前端逻辑（图标、布局、搜索、抽屉、日历、设置、预览、托盘、topbar、通知中心、控制中心） |
 | [ui/styles.css](D:/A-Zhao/Recluse/RecluseDock/ui/styles.css) | 玻璃风格 UI、mask 图标、托盘/预览/topbar/通知中心相关样式 |
@@ -699,7 +720,7 @@ cd D:\A-Zhao\Recluse\RecluseDock
 - 原生任务栏：**可见**。
 - `taskbar-takeover.json`：**不存在**。
 - `config.json`：`mode:"a"`、`bar_form:"full"`、`theme:"light"`、`take_over_taskbar:false`、`pinned:[]`、`drawer:[]`、`search_roots:[]`、`show_labels:false`、`auto_hide:false`、`hide_in_fullscreen:true`、`clock_seconds:false`、`show_running_dot:true`、`hover_preview:true`、`tray_mirror:true`（完整内容见 1.3）。
-- 最后启动的 debug 进程已通过 `quit_app` 正常退出；工作区包含 Office 正文搜索、搜索结果固定应用、Store 应用运行状态与切换改动（`office.rs`、`search.rs`、`commands.rs`、`win32.rs`、`lib.rs`、`Cargo.toml`/`Cargo.lock`、`ui/app.js`、`ui/styles.css`、README、HANDOFF），等待用户确认后提交；Release 产物位于 `src-tauri/target/release/reclusedock.exe`（已 gitignore）。
+- 最后启动的 debug 进程已通过 `quit_app` 正常退出；工作区包含 PDF 正文搜索改动（`pdf.rs`、`search.rs`、`lib.rs`、`Cargo.toml`/`Cargo.lock`、README、HANDOFF），等待用户确认后提交；Release 产物位于 `src-tauri/target/release/reclusedock.exe`（已 gitignore）。
 - 原 `%LOCALAPPDATA%\RecluseDock\` 下旧 RecluseBoard 文件未改动。
 
 ---

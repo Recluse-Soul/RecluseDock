@@ -459,7 +459,6 @@ fn skip_content_ext(name: &str) -> bool {
             | "ttf"
             | "otf"
             | "eot"
-            | "pdf"
             | "doc"
             | "xls"
             | "ppt"
@@ -554,6 +553,10 @@ fn content_match(path: &Path, tokens: &[String]) -> Option<Option<String>> {
         .unwrap_or_default();
     if matches!(ext.as_str(), "docx" | "xlsx" | "pptx") {
         let text = crate::office::extract_office_text(path)?;
+        return match_text(&text, tokens);
+    }
+    if ext == "pdf" {
+        let text = crate::pdf::extract_pdf_text(path)?;
         return match_text(&text, tokens);
     }
     let meta = fs::metadata(path).ok()?;
@@ -772,7 +775,9 @@ mod tests {
         assert!(skip_content_ext("photo.png"));
         assert!(skip_content_ext("archive.zip"));
         assert!(skip_content_ext("legacy.doc"));
-        assert!(skip_content_ext("report.pdf"));
+        assert!(skip_content_ext("legacy.xls"));
+        assert!(skip_content_ext("legacy.ppt"));
+        assert!(!skip_content_ext("report.pdf"));
         assert!(!skip_content_ext("notes.txt"));
         assert!(!skip_content_ext("README.md"));
         assert!(!skip_content_ext("report.docx"));
