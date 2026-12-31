@@ -2586,7 +2586,9 @@ name = "reclusedock"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "flate2",
  "image",
+ "quick-xml 0.43.0",
  "rfd",
  "serde",
  "serde_json",

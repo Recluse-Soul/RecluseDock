@@ -44,6 +44,8 @@ windows-sys = { version = "0.59", features = [
   "Win32_Storage_Xps",
 ] }
 image = { version = "0.25", default-features = false, features = ["png"] }
+flate2 = "1.2"
+quick-xml = "0.43"
 base64 = "0.22"
 walkdir = "2"
 rfd = "0.15"

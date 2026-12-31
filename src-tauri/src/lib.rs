@@ -4,6 +4,7 @@ mod bluetooth;
 mod commands;
 mod config;
 mod notifications;
+mod office;
 mod preview;
 mod search;
 mod taskbar;
@@ -176,6 +177,7 @@ pub fn run() {
             commands::pick_folder,
             commands::remove_entry,
             commands::pin_from_drawer,
+            commands::pin_search_app,
             commands::reorder_entries,
             commands::click_entry,
             commands::update_settings,

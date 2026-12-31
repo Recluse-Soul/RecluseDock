@@ -52,6 +52,8 @@ pub struct WindowInfo {
     pub name: String,
     pub title: String,
     pub class: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub aumid: Option<String>,
     pub minimized: bool,
     pub foreground: bool,
 }
@@ -162,7 +164,6 @@ unsafe extern "system" fn enum_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
         "Shell_TrayWnd",
         "Shell_SecondaryTrayWnd",
         "Windows.UI.Core.CoreWindow",
-        "ApplicationFrameWindow",
         "XamlExplorerHostIslandWindow",
         "Shell_ToastWindow",
         "DV2ControlHost",
@@ -215,6 +216,7 @@ unsafe extern "system" fn enum_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
         .file_stem()
         .map(|s| s.to_string_lossy().to_string())
         .unwrap_or_default();
+    let aumid = window_aumid(hwnd);
     ctx.wins.push(WindowInfo {
         hwnd: hwnd as i64,
         pid,
@@ -222,6 +224,7 @@ unsafe extern "system" fn enum_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
         exe,
         title,
         class,
+        aumid,
         minimized: IsIconic(hwnd) != 0,
         foreground: hwnd == ctx.foreground,
     });
@@ -230,6 +233,11 @@ unsafe extern "system" fn enum_proc(hwnd: HWND, lparam: LPARAM) -> BOOL {
 
 pub fn list_windows() -> Vec<WindowInfo> {
     unsafe {
+        let com_init = windows::Win32::System::Com::CoInitializeEx(
+            None,
+            windows::Win32::System::Com::COINIT_APARTMENTTHREADED,
+        )
+        .is_ok();
         let mut ctx = EnumCtx {
             wins: Vec::new(),
             foreground: GetForegroundWindow(),
@@ -240,7 +248,44 @@ pub fn list_windows() -> Vec<WindowInfo> {
             Some(enum_proc),
             &mut ctx as *mut EnumCtx as isize as LPARAM,
         );
+        if com_init {
+            windows::Win32::System::Com::CoUninitialize();
+        }
         ctx.wins
+    }
+}
+
+/// Read `System.AppUserModel.ID` from a window so Store (UWP) apps can be
+/// matched to their `shell:AppsFolder\<AUMID>` entries.
+fn window_aumid(hwnd: HWND) -> Option<String> {
+    use windows::core::GUID;
+    use windows::Win32::Foundation::PROPERTYKEY;
+    use windows::Win32::System::Com::StructuredStorage::{
+        PropVariantClear, PropVariantToStringAlloc, PROPVARIANT,
+    };
+    use windows::Win32::UI::Shell::PropertiesSystem::{IPropertyStore, SHGetPropertyStoreForWindow};
+    const PKEY_APPUSER_MODEL_ID: PROPERTYKEY = PROPERTYKEY {
+        fmtid: GUID::from_u128(0x9f4c2855_9f79_4b39_a8d0_e1d42de1d5f3),
+        pid: 5,
+    };
+    unsafe {
+        let store: IPropertyStore = SHGetPropertyStoreForWindow(
+            windows::Win32::Foundation::HWND(hwnd as *mut c_void),
+        )
+        .ok()?;
+        let mut pv: PROPVARIANT = store.GetValue(&PKEY_APPUSER_MODEL_ID).ok()?;
+        let pw = PropVariantToStringAlloc(&pv);
+        let s = pw.as_ref().ok().and_then(|p| p.to_string().ok());
+        let _ = PropVariantClear(&mut pv);
+        if let Ok(p) = pw {
+            windows::Win32::System::Com::CoTaskMemFree(Some(p.0 as *const c_void));
+        }
+        let s = s?;
+        if s.trim().is_empty() {
+            None
+        } else {
+            Some(s)
+        }
     }
 }
 

@@ -510,6 +510,56 @@ pub async fn pin_from_drawer(
 }
 
 #[tauri::command]
+pub async fn pin_search_app(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    name: String,
+    path: String,
+) -> Result<Config, String> {
+    let path = path.trim().to_string();
+    if path.is_empty() {
+        return Err("路径为空".into());
+    }
+    let shell_app = is_shell_app_path(&path);
+    if !shell_app && !Path::new(&path).exists() {
+        return Err(format!("路径不存在：{path}"));
+    }
+    let cfg = {
+        let mut cfg = state.config.lock().unwrap_or_else(|e| e.into_inner());
+        if !cfg.pinned.iter().any(|e| e.path.eq_ignore_ascii_case(&path)) {
+            let exe = if shell_app {
+                None
+            } else {
+                let p = Path::new(&path);
+                let ext = p
+                    .extension()
+                    .map(|s| s.to_string_lossy().to_lowercase())
+                    .unwrap_or_default();
+                if ext == "exe" {
+                    Some(path.clone())
+                } else if ext == "lnk" {
+                    win32::resolve_shortcut(&path)
+                        .filter(|t| t.to_lowercase().ends_with(".exe"))
+                } else {
+                    None
+                }
+            };
+            let mut entry = config::make_entry(&path, exe);
+            let clean_name = name.trim();
+            if !clean_name.is_empty() {
+                entry.name = clean_name.to_string();
+            }
+            entry.kind = "app".into();
+            cfg.pinned.push(entry);
+        }
+        config::normalize(&mut cfg);
+        cfg.clone()
+    };
+    persist(&app, &cfg)?;
+    Ok(cfg)
+}
+
+#[tauri::command]
 pub async fn reorder_entries(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -545,8 +595,45 @@ fn is_shell_app_path(path: &str) -> bool {
     path.trim().to_lowercase().starts_with("shell:appsfolder\\")
 }
 
+fn entry_aumid(path: &str) -> Option<String> {
+    let trimmed = path.trim();
+    if !is_shell_app_path(trimmed) {
+        return None;
+    }
+    let rest = trimmed["shell:AppsFolder\\".len()..].trim();
+    if rest.is_empty() {
+        None
+    } else {
+        Some(rest.to_string())
+    }
+}
+
 fn click_entry_inner(entry: &Entry) -> (String, String) {
     if is_shell_app_path(&entry.path) {
+        if let Some(aumid) = entry_aumid(&entry.path) {
+            let wins = win32::list_windows();
+            let related: Vec<&WindowInfo> = wins
+                .iter()
+                .filter(|w| {
+                    w.aumid
+                        .as_deref()
+                        .map(|a| a.eq_ignore_ascii_case(&aumid))
+                        .unwrap_or(false)
+                })
+                .collect();
+            if let Some(fg) = related.iter().find(|w| w.foreground) {
+                win32::minimize(fg.hwnd);
+                return ("minimized".into(), String::new());
+            }
+            if let Some(w) = related.iter().find(|w| !w.minimized) {
+                win32::activate(w.hwnd);
+                return ("activated".into(), String::new());
+            }
+            if let Some(w) = related.first() {
+                win32::activate(w.hwnd);
+                return ("activated".into(), String::new());
+            }
+        }
         return match win32::open_apps_folder(&entry.path) {
             Ok(()) => ("launched".into(), String::new()),
             Err(e) => ("failed".into(), e),

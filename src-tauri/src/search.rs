@@ -461,11 +461,8 @@ fn skip_content_ext(name: &str) -> bool {
             | "eot"
             | "pdf"
             | "doc"
-            | "docx"
             | "xls"
-            | "xlsx"
             | "ppt"
-            | "pptx"
             | "db"
             | "sqlite"
             | "sqlite3"
@@ -527,22 +524,7 @@ fn decode_text(bytes: &[u8]) -> Option<String> {
     Some(String::from_utf8_lossy(bytes).into_owned())
 }
 
-fn content_match(path: &Path, tokens: &[String]) -> Option<Option<String>> {
-    let meta = fs::metadata(path).ok()?;
-    if meta.len() == 0 {
-        return None;
-    }
-    if meta.len() > MAX_CONTENT_BYTES * 4 {
-        return None;
-    }
-    let mut bytes = Vec::with_capacity(MAX_CONTENT_BYTES as usize + 2);
-    fs::File::open(path)
-        .ok()?
-        .take(MAX_CONTENT_BYTES + 2)
-        .read_to_end(&mut bytes)
-        .ok()?;
-    let take = bytes.len().min(MAX_CONTENT_BYTES as usize);
-    let text = decode_text(&bytes[..take])?;
+fn match_text(text: &str, tokens: &[String]) -> Option<Option<String>> {
     let lower = text.to_lowercase();
     if !tokens.iter().all(|t| lower.contains(t)) {
         return None;
@@ -563,6 +545,33 @@ fn content_match(path: &Path, tokens: &[String]) -> Option<Option<String>> {
             }
         });
     Some(snippet)
+}
+
+fn content_match(path: &Path, tokens: &[String]) -> Option<Option<String>> {
+    let ext = path
+        .extension()
+        .map(|e| e.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    if matches!(ext.as_str(), "docx" | "xlsx" | "pptx") {
+        let text = crate::office::extract_office_text(path)?;
+        return match_text(&text, tokens);
+    }
+    let meta = fs::metadata(path).ok()?;
+    if meta.len() == 0 {
+        return None;
+    }
+    if meta.len() > MAX_CONTENT_BYTES * 4 {
+        return None;
+    }
+    let mut bytes = Vec::with_capacity(MAX_CONTENT_BYTES as usize + 2);
+    fs::File::open(path)
+        .ok()?
+        .take(MAX_CONTENT_BYTES + 2)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    let take = bytes.len().min(MAX_CONTENT_BYTES as usize);
+    let text = decode_text(&bytes[..take])?;
+    match_text(&text, tokens)
 }
 
 /// Start a cancellable background file search. Results stream through the
@@ -762,8 +771,13 @@ mod tests {
         assert!(!skip_dir("Documents"));
         assert!(skip_content_ext("photo.png"));
         assert!(skip_content_ext("archive.zip"));
+        assert!(skip_content_ext("legacy.doc"));
+        assert!(skip_content_ext("report.pdf"));
         assert!(!skip_content_ext("notes.txt"));
         assert!(!skip_content_ext("README.md"));
+        assert!(!skip_content_ext("report.docx"));
+        assert!(!skip_content_ext("sheet.xlsx"));
+        assert!(!skip_content_ext("deck.pptx"));
     }
 
     #[test]

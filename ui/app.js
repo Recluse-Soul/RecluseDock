@@ -492,10 +492,18 @@
     const kindLabel = hit.matched === "content" ? "内容" : hit.kind === "app" ? "应用" : hit.kind === "folder" ? "文件夹" : "文件";
     let second = hit.detail || "";
     if (hit.matched === "content" && hit.snippet) second = hit.snippet;
+    const pinBtn =
+      hit.kind === "app"
+        ? '<button class="res-pin" data-act="pin-hit" data-index="' +
+          index +
+          '" title="固定到 Dock">' +
+          ic("pin", 13, 1.8) +
+          "</button>"
+        : "";
     return (
-      '<button class="res-row' +
+      '<div class="res-row' +
       selected +
-      '" data-act="open-hit" data-index="' +
+      '" role="button" tabindex="0" data-act="open-hit" data-index="' +
       index +
       '" title="' +
       esc(hit.path) +
@@ -510,7 +518,9 @@
       "</span></span>" +
       '<span class="res-side">' +
       kindLabel +
-      "</span></button>"
+      "</span>" +
+      pinBtn +
+      "</div>"
     );
   }
 
@@ -1710,10 +1720,17 @@
       const entry = (S.config.pinned || []).find((e) => e.id === el.dataset.id);
       let running = false;
       let foreground = false;
-      if (entry && entry.exe) {
-        const exe = entry.exe.toLowerCase();
+      const rawPath = entry && typeof entry.path === "string" ? entry.path.trim() : "";
+      const aumid = rawPath.toLowerCase().startsWith("shell:appsfolder\\")
+        ? rawPath.slice("shell:AppsFolder\\".length).toLowerCase()
+        : "";
+      if (entry && (entry.exe || aumid)) {
+        const exe = entry.exe ? entry.exe.toLowerCase() : "";
         for (const w of wins) {
-          if (String(w.exe || "").toLowerCase() === exe) {
+          const matchExe = exe && String(w.exe || "").toLowerCase() === exe;
+          const matchAumid =
+            aumid && String(w.aumid || "").toLowerCase() === aumid;
+          if (matchExe || matchAumid) {
             running = true;
             if (w.foreground) foreground = true;
           }
@@ -2189,6 +2206,19 @@
       case "open-hit": {
         const idx = Number(el.dataset.index);
         if (Number.isFinite(idx)) await openSearchHitIndex(idx);
+        break;
+      }
+      case "pin-hit": {
+        const idx = Number(el.dataset.index);
+        const hit = Number.isFinite(idx) ? flatResults()[idx] : null;
+        if (!hit || hit.kind !== "app") break;
+        try {
+          const cfg = await invoke("pin_search_app", { name: hit.name, path: hit.path });
+          applyConfig(cfg);
+          toast("已固定到 Dock");
+        } catch (err) {
+          toast(errText(err));
+        }
         break;
       }
       case "add-app":
