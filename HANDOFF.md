@@ -1,16 +1,18 @@
 # RecluseDock 开发交接文档
 
-> 交接时间：2026-12-30 18:14（Asia/Shanghai）  
+> 交接时间：2026-12-31 09:50（Asia/Shanghai）  
 > 项目目录：`D:\A-Zhao\Recluse\RecluseDock`  
 > 目标 ID：`goal-2360683a-bb43-409f-9874-1fc4019f1257`（已按用户要求暂停，phase = paused，revision 8）  
-> 本节点：**P0 已完成；P1 第 1 项「形态 B 顶部栏 + 通知中心」、第 5 项「控制中心真实能力」、第 6 项「设置补齐」、第 7 项「搜索增强」与第 8 项「托盘镜像精修」已完成并验证，P1 全部完成。**
+> 本节点：**P0 与 P1 全部完成；P2 发布准备已完成 Release 构建、安装/卸载脚本与 README 更新（自动更新未做，Git 标签待提交后创建）。**
 
 ---
 
 ## 0. 给接手的 Agent 的 30 秒摘要
 
-1. 项目是 **Rust + Tauri 2 + WebView2** 的 Windows 11 仿 HarmonyOS Dock，代码全部在 `D:\A-Zhao\Recluse\RecluseDock`，**目前没有 git 仓库、README、release 构建或安装包**。
-2. 当前可执行文件：[reclusedock.exe](D:/A-Zhao/Recluse/RecluseDock/src-tauri/target/debug/reclusedock.exe)（**debug 构建**，前端资源编译时嵌入二进制，改 `ui/` 后必须重新 `cargo build`）。
+1. 项目是 **Rust + Tauri 2 + WebView2** 的 Windows 11 仿 HarmonyOS Dock，代码全部在 `D:\A-Zhao\Recluse\RecluseDock`；已有 git 仓库与 README，Release 可执行文件与安装/卸载脚本已就绪（未生成 MSI/NSIS 安装包，未实现自动更新）。
+2. 可执行文件：
+   - 调试构建：[debug/reclusedock.exe](D:/A-Zhao/Recluse/RecluseDock/src-tauri/target/debug/reclusedock.exe)
+   - 发布构建：[release/reclusedock.exe](D:/A-Zhao/Recluse/RecluseDock/src-tauri/target/release/reclusedock.exe)（约 11.5 MB，前端资源已嵌入；改 `ui/` 后必须重新构建）。
 3. 应用当前**未运行**；原生 Windows 任务栏**已恢复可见**；接管日志已删除；用户配置已重置为首次运行状态（见第 10 节）。
 4. 已实现并验证：底部栏与胶囊形态、开始按钮唤起原生开始菜单、自绘搜索（应用/文件名/文本内容）、九宫格抽屉、固定项启动/切换/最小化/运行圆点、日历、深浅主题、**DWM 实时悬停预览**、**Windows 11 托盘镜像（可见图标 + 溢出区 + 左键/右键转发）**、**形态 B 顶部栏 + 通知中心（WinRT UserNotificationListener）**、**控制中心真实能力（Core Audio 音量/静音/麦克风/音频输入输出切换、WLAN API Wi‑Fi 扫描/连接/断开、WinRT 蓝牙开关与已配对设备）**、**设置补齐（图标名称标签、自动隐藏、全屏时隐藏，以及 `search_roots`/`clock_seconds`/`show_running_dot` 联通）**、**搜索增强（Store 应用启动与图标提取、`.lnk`/AUMID 别名匹配、文件搜索排除优化）**、任务栏接管与恢复、自启动注册、托盘菜单、单实例。
 5. P1 已全部完成；后续可选/遗留：通知中心清空按钮与权限拒绝场景未实测；Wi‑Fi 新网络密码连接与蓝牙开关未做破坏性实测；Office/PDF 内容解析未实现；多显示器托盘不镜像（仅主屏，副屏任务栏保持可见）。
@@ -431,6 +433,25 @@ cd D:\A-Zhao\Recluse\RecluseDock
 - 隐藏图标逐个右键：7 个中 Tailscale、企业微信、托盘图标 3 等均验证可返回 ok（无名称系统图标需 Esc/关闭弹出物结束等待）；其余图标受测试中 Esc 干扰未全部逐一完成，但 ID 查找与溢出区稳定逻辑对全部 7 个统一生效。
 - 多显示器：未在真实多屏环境验证；代码层面已明确只隐藏主任务栏、只镜像主屏托盘。
 
+### 4.9 发布准备（P2 第 9 项，2026-12-31 09:40–09:50）
+
+**构建**
+- `cargo build --release --features tauri/custom-protocol` 成功，产物 `src-tauri/target/release/reclusedock.exe`（11,525,632 字节，GUI 子系统）。
+- 修复 Release 构建下 `search.rs` 的 2 个 `unused_assignments` 警告：`visited` 计数器与自增仅在 `debug_assertions` 下编译；Release 最终 0 warning。
+- Release 构建实机验证：以 CDP 9222 启动，`smoke-m1.mjs` 15/15 全部通过；`quit_app` 正常退出，配置恢复干净默认。
+
+**安装 / 卸载脚本**
+- 新增 `scripts/install.ps1`：默认源为 Release exe，默认安装目录 `%LOCALAPPDATA%\Programs\RecluseDock`；复制 exe 与 `uninstall.ps1`，创建开始菜单快捷方式，可选 `-DesktopShortcut` / `-StartWithWindows`；检测到正在运行的 RecluseDock 时拒绝安装。
+- 新增 `scripts/uninstall.ps1`：确认后结束残留进程、调用安装目录 exe 的 `--restore-shell` 恢复原生任务栏、删除开始菜单/桌面/启动快捷方式与安装目录；默认保留 `%LOCALAPPDATA%\RecluseDock\Harmony` 配置，`-RemoveConfig` 才删除。
+- 已用临时目录实测：`install.ps1 -InstallDir %TEMP%\RecluseDockInstallTest_20261231` 创建 exe/uninstall.ps1/开始菜单快捷方式成功；执行安装目录内 `uninstall.ps1 -InstallDir ... -Yes` 后目录与快捷方式移除、配置保留。
+
+**文档**
+- README 新增「安装与卸载（Release）」「许可与版权」章节；修正 Rust 单测数量为 6 个；补充目录说明与未签名/无自动更新说明。
+
+**未做 / 待办**
+- 自动更新（P2 可选项）未实现；未生成 MSI/NSIS 安装包（`bundle.active=false`）；exe 未签名。
+- Git 标签待用户确认提交后创建，建议 `v0.1.0`。
+
 ---
 
 ## 5. 已验证 / 未验证清单
@@ -572,7 +593,13 @@ cd D:\A-Zhao\Recluse\RecluseDock
 
 ### P2：发布
 
-9. Release 构建、安装/卸载脚本、自动更新（可选）、README/许可、Git 标签。
+9. **发布准备** — 🟡 大部分完成（见 4.9）
+   - ✅ Release 构建（0 warning，release 冒烟 15/15）
+   - ✅ 安装/卸载脚本（`scripts/install.ps1`、`scripts/uninstall.ps1`，临时目录实测通过）
+   - ✅ README 安装说明与许可/版权说明
+   - ⬜ 自动更新（可选项，未实现）
+   - ⬜ MSI/NSIS 安装包与代码签名（当前仅独立 exe）
+   - ⬜ Git 标签：待用户确认提交后打 `v0.1.0`
 
 ---
 
@@ -603,6 +630,8 @@ cd D:\A-Zhao\Recluse\RecluseDock
 | [scripts/cdp-eval.mjs](D:/A-Zhao/Recluse/RecluseDock/scripts/cdp-eval.mjs) | CDP 执行 JS；支持 `CDP_TARGET` 选择页面标题（`RecluseDock` / `RecluseDock Topbar`） |
 | [scripts/cdp-shot.mjs](D:/A-Zhao/Recluse/RecluseDock/scripts/cdp-shot.mjs) | CDP 截图；支持 `CDP_TARGET` |
 | [scripts/smoke-m1.mjs](D:/A-Zhao/Recluse/RecluseDock/scripts/smoke-m1.mjs) | M1 15 项冒烟（自动选择 dock 页面） |
+| [scripts/install.ps1](D:/A-Zhao/Recluse/RecluseDock/scripts/install.ps1) | **本轮新增**：Release 安装脚本（复制 exe、开始菜单/可选桌面/启动快捷方式） |
+| [scripts/uninstall.ps1](D:/A-Zhao/Recluse/RecluseDock/scripts/uninstall.ps1) | **本轮新增**：卸载脚本（结束进程、`--restore-shell`、删除快捷方式与安装目录，可选 `-RemoveConfig`） |
 | [scripts/icon-contact-sheet.py](D:/A-Zhao/Recluse/RecluseDock/scripts/icon-contact-sheet.py) | **本轮新增**：生成图标总览图（用 bundled Python 的 PIL） |
 | [_smoke/](D:/A-Zhao/Recluse/RecluseDock/_smoke) | 测试探针、截图、图标总览；发布前清理 |
 | `%LOCALAPPDATA%\RecluseDock\Harmony` | 运行时配置/备份/接管日志（当前干净） |
@@ -615,7 +644,7 @@ cd D:\A-Zhao\Recluse\RecluseDock
 - 原生任务栏：**可见**。
 - `taskbar-takeover.json`：**不存在**。
 - `config.json`：`mode:"a"`、`bar_form:"full"`、`theme:"light"`、`take_over_taskbar:false`、`pinned:[]`、`drawer:[]`、`search_roots:[]`、`show_labels:false`、`auto_hide:false`、`hide_in_fullscreen:true`、`clock_seconds:false`、`show_running_dot:true`、`hover_preview:true`、`tray_mirror:true`（完整内容见 1.3）。
-- 最后启动的进程已通过 `quit_app` 正常退出；`git status` 仅包含本轮 P1 改动（工作区未提交，等待用户确认后提交）。
+- 最后启动的 Release 进程已通过 `quit_app` 正常退出；工作区包含本轮 P2 发布准备改动（`scripts/install.ps1`、`scripts/uninstall.ps1`、README、HANDOFF、`search.rs` Release 警告修复），等待用户确认后提交；Release 产物位于 `src-tauri/target/release/reclusedock.exe`（已 gitignore）。
 - 原 `%LOCALAPPDATA%\RecluseDock\` 下旧 RecluseBoard 文件未改动。
 
 ---

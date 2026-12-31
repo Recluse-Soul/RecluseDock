@@ -49,16 +49,44 @@ npm run dev
 # Release（当前 tauri.conf.json 中 bundle.active=false，仅生成 exe）
 cd src-tauri
 cargo build --release --features tauri/custom-protocol
+# 产物：src-tauri\target\release\reclusedock.exe
 ```
 
 注意事项：
 - 若环境变量中存在 `DOTNET_STARTUP_HOOKS`，构建前请先清空，否则可能被继承进构建进程。
 - 应用单实例运行，启动后常驻托盘区域；再次启动只会唤起已有实例。
 
+## 安装与卸载（Release）
+
+先完成 Release 构建，再运行安装脚本：
+
+```powershell
+# 默认安装到 %LOCALAPPDATA%\Programs\RecluseDock，并创建开始菜单快捷方式
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1
+
+# 可选：同时创建桌面快捷方式 / 开机启动快捷方式
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -DesktopShortcut -StartWithWindows
+
+# 指定其他源文件或安装目录
+powershell -ExecutionPolicy Bypass -File scripts\install.ps1 -Source .\src-tauri\target\release\reclusedock.exe -InstallDir D:\Apps\RecluseDock
+```
+
+卸载（默认保留配置；安装时已把 `uninstall.ps1` 复制到安装目录）：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\uninstall.ps1
+# 跳过确认 / 同时删除配置目录
+powershell -ExecutionPolicy Bypass -File scripts\uninstall.ps1 -Yes -RemoveConfig
+```
+
+说明：
+- 安装前需先退出正在运行的 RecluseDock；卸载脚本会结束残留进程并调用 `--restore-shell` 恢复原生任务栏。
+- 当前只生成独立 exe，不生成 MSI/NSIS 安装包，也未实现自动更新；exe 未签名，首次运行可能触发 SmartScreen 提示。
+
 ## 测试
 
 ```powershell
-# Rust 单元测试（search / icon 探针，共 4 个）
+# Rust 单元测试（search / icon 探针，共 6 个）
 cd src-tauri
 cargo test --lib
 ```
@@ -93,7 +121,7 @@ node scripts\smoke-m1.mjs
 | `src-tauri/src/` | Rust 后端（`lib.rs` 入口、`commands.rs` 命令、`tray.rs` 托盘、`taskbar.rs` 接管、`preview.rs` 预览、`notifications.rs` 通知中心、`audio.rs` 音频、`wifi.rs` Wi‑Fi、`bluetooth.rs` 蓝牙、`visibility.rs` 自动隐藏/全屏隐藏、`search.rs` 搜索、`win32.rs` Win32 封装、`config.rs` 配置） |
 | `src-tauri/tauri.conf.json` | Tauri 窗口与打包配置 |
 | `icons/` | 原始图标素材（37 个 PNG） |
-| `scripts/` | 冒烟测试（`smoke-m1.mjs`）、CDP 辅助（`cdp-eval.mjs`）、图标生成脚本 |
+| `scripts/` | 安装/卸载（`install.ps1`、`uninstall.ps1`）、冒烟测试（`smoke-m1.mjs`）、CDP 辅助（`cdp-eval.mjs`）、图标生成脚本 |
 | `_smoke/` | 冒烟测试用的探针文本文件 |
 | `HANDOFF.md` | 交接文档：完成度、验证记录、已知风险与任务清单 |
 | `HarmonyImages/` | 设计参考图 |
@@ -109,3 +137,8 @@ node scripts\smoke-m1.mjs
 - 自动隐藏（`auto_hide`）在面板打开、拖拽排序或悬停预览期间会锁定显示；全屏隐藏（`hide_in_fullscreen`）仅检测覆盖所在显示器的前台窗口，被其他置顶窗口遮挡或非前台全屏不会触发；应用名称标签单行省略显示。
 - 搜索仅解析纯文本类文件（前 512KB），不解析 Office/PDF 内容；Store 应用图标通过 `shell:AppsFolder` PIDL 提取，个别异常 AUMID 会回退为字母图标；搜索别名匹配不支持拼音或模糊纠错。
 - 图标与视觉素材来自 HarmonyOS，仅用于个人学习与本地使用，版权归原厂所有。
+
+## 许可与版权
+
+- 本项目代码尚未声明开源许可证；如需公开分发或商用，请先与作者确认许可证。
+- `ui/assets/harmony/`、`icons/`、`HarmonyImages/` 中的图标与视觉素材来自 HarmonyOS，版权归原厂所有，仅用于个人学习与本地使用，不得用于商业再分发。

@@ -611,6 +611,7 @@ pub fn spawn_file_search(
             workers.push(std::thread::spawn(move || {
                 #[cfg(debug_assertions)]
                 eprintln!("[search] worker start root={root:?} current={}", ctl.is_current(request_id));
+                #[cfg(debug_assertions)]
                 let mut visited: u64 = 0;
                 let walker = WalkDir::new(&root)
                     .follow_links(false)
@@ -624,7 +625,10 @@ pub fn spawn_file_search(
                     {
                         break;
                     }
-                    visited += 1;
+                    #[cfg(debug_assertions)]
+                    {
+                        visited += 1;
+                    }
                     if !entry.file_type().is_file() || should_skip_file(&entry) {
                         continue;
                     }
